@@ -220,7 +220,7 @@ void setupLargeBoard(){
  }
 }
 void resetGame(Game g){
- game=g;startMusic(g);turn=0;dice=1;selected=-1;moves=0;
+ game=g;startMusic(g);turn=0;dice=1;selected=-1;moves=0;checkWinner=-1;checkChain=false;
  for(int &v:score)v=0;for(int &v:token)v=0;
  for(auto &row:board)for(int &v:row)v=0;
  boardSize=(g==CHECKERS||g==CHESS)?((playerCount>=3)?24:8):8;
@@ -235,8 +235,79 @@ void resetGame(Game g){
  if(g==POOL||g==CARROM||g==DISCPOOL){ballCount=(g==POOL?10:9);for(int i=0;i<ballCount;i++)balls[i]={500+(i%4)*23-(i/4)*10,280+(i/4)*24};}
  InvalidateRect(hwndMain,nullptr,TRUE);
 }
+
+struct CheckMove { int r,c; bool capture; int cr,cc; };
+static int checkWinner=-1;
+static bool checkChain=false;
+static std::vector<CheckMove> checkMovesFrom(int r,int c){
+ std::vector<CheckMove> out;
+ if(board[r][c]==0)return out;
+ int owner=(board[r][c]-1)/2,type=(board[r][c]-1)%2+1;
+ int dirs[4][2]={{-1,-1},{-1,1},{1,-1},{1,1}};
+ bool hasCapture=false;
+ for(auto &d:dirs){
+  int dr=d[0],dc=d[1];
+  if(type==1 && ((owner==0&&dr<0)||(owner==1&&dr>0)))continue;
+  int nr=r+dr,nc=c+dc;
+  if(nr<0||nr>=8||nc<0||nc>=8)continue;
+  if(board[nr][nc]==0){out.push_back({nr,nc,false,-1,-1});continue;}
+  int other=(board[nr][nc]-1)/2;
+  int lr=nr+dr,lc=nc+dc;
+  if(other!=owner&&lr>=0&&lr<8&&lc>=0&&lc<8&&board[lr][lc]==0){
+   out.push_back({lr,lc,true,nr,nc});hasCapture=true;
+  }
+ }
+ if(hasCapture)out.erase(std::remove_if(out.begin(),out.end(),[](const CheckMove&m){return !m.capture;}),out.end());
+ return out;
+}
+static std::vector<CheckMove> allCheckMoves(int owner){
+ std::vector<CheckMove> out;
+ for(int r=0;r<8;r++)for(int c=0;c<8;c++)if(board[r][c]&&((board[r][c]-1)/2)==owner){
+  auto v=checkMovesFrom(r,c);out.insert(out.end(),v.begin(),v.end());
+ }
+ return out;
+}
+static void finishCheckTurn(){
+ int other=1-turn;
+ if(allCheckMoves(other).empty())checkWinner=turn;
+ else turn=other;
+ checkChain=false;selected=-1;
+}
+static bool applyCheckMove(int sr,int sc,int dr,int dc){
+ auto opts=checkMovesFrom(sr,sc);
+ auto it=std::find_if(opts.begin(),opts.end(),[&](const CheckMove&m){return m.r==dr&&m.c==dc;});
+ if(it==opts.end())return false;
+ int piece=board[sr][sc];board[dr][dc]=piece;board[sr][sc]=0;
+ if(it->capture)board[it->cr][it->cc]=0;
+ if((piece==1&&dr==7)||(piece==3&&dr==0))board[dr][dc]=piece+1;
+ moves++;
+ if(it->capture){
+  auto more=checkMovesFrom(dr,dc);
+  bool canContinue=std::any_of(more.begin(),more.end(),[](const CheckMove&m){return m.capture;});
+  if(canContinue){selected=dr*8+dc;checkChain=true;return true;}
+ }
+ finishCheckTurn();
+ return true;
+}
+static void runCheckersAI(){
+ if(playerCount!=1||turn!=1||checkWinner>=0)return;
+ auto movesNow=allCheckMoves(1);
+ if(!movesNow.empty()){
+  auto m=movesNow[rand()%movesNow.size()];
+  int sr=-1,sc=-1;
+  for(int r=0;r<8&&sr<0;r++)for(int c=0;c<8;c++)if(board[r][c]&&((board[r][c]-1)/2)==1){
+   auto opts=checkMovesFrom(r,c);
+   for(auto &o:opts)if(o.r==m.r&&o.c==m.c&&o.capture==m.capture&&o.cr==m.cr&&o.cc==m.cc){sr=r;sc=c;break;}
+   if(sr>=0)break;
+  }
+  if(sr>=0){applyCheckMove(sr,sc,m.r,m.c);while(checkChain&&selected>=0){int r=selected/8,c=selected%8;auto opts=checkMovesFrom(r,c);auto it=std::find_if(opts.begin(),opts.end(),[](const CheckMove&o){return o.capture;});if(it==opts.end()){finishCheckTurn();break;}applyCheckMove(r,c,it->r,it->c);}}
+ }
+ InvalidateRect(hwndMain,nullptr,TRUE);
+}
+
 void aiTurn(){
  if(!aiEnabled||playerCount!=1||turn!=1)return;
+ if(game==CHECKERS){runCheckersAI();return;}
  if(game==LUDO){dice=rand()%6+1;moves++;if(dice==6)score[1]++;turn=0;}
  else if(game==SNAKES){dice=rand()%6+1;moves+=dice;if(moves>=99)moves=0;turn=0;}
  else if(game==CHECKERS||game==CHESS){
@@ -296,9 +367,9 @@ void drawGame(HDC h){
   text(h,36,285,L"Select a piece,",15,muted);text(h,36,310,L"then a destination.",15,muted);
   text(h,36,365,L"Moves: "+std::to_wstring(moves),16,muted);
   if(playerCount>=3)text(h,36,420,L"24 x 24 variant board",14,accent,true);
-  text(h,36,454,L"Prototype movement rules",14,muted);
-  if(playerCount==3)text(h,36,476,L"Triangle: 3 home edges",13,muted);
-  if(playerCount==4)text(h,36,476,L"Cross: four 6x6 corners off",13,muted);
+  text(h,36,454,game==CHECKERS?L"Legal moves + compulsory captures":L"Prototype movement rules",14,muted);
+  if(playerCount==3)text(h,36,476,L"Triangle: 3 home edges (prototype)",13,muted);
+  if(playerCount==4)text(h,36,476,L"Cross: four 6x6 corners off (prototype)",13,muted);
  }else{
   int x=250,y=220,w=500,hh=300;fill(h,x,y,w,hh,RGB(26,111,82));outline(h,x,y,w,hh,RGB(207,174,111),12);
   if(game==POOL){for(int i=0;i<6;i++)circle(h,x+40+i*82,y+hh/2,10,RGB(18,18,20));circle(h,x+w-48,y+hh/2,14,RGB(8,8,8));}
@@ -307,6 +378,7 @@ void drawGame(HDC h){
   if(dragging){line(h,dragStart.x,dragStart.y,dragNow.x,dragNow.y,RGB(255,239,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
   text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);text(h,36,285,L"Score: "+std::to_wstring(score[0])+L" - "+std::to_wstring(score[1]),16,muted);text(h,36,345,L"Drag backwards",15,muted);text(h,36,370,L"and release to shoot.",15,muted);text(h,36,425,L"Shots: "+std::to_wstring(moves),16,muted);
  }
+ if(game==CHECKERS&&checkWinner>=0)text(h,36,555,L"PLAYER "+std::to_wstring(checkWinner+1)+L" WINS!",20,RGB(255,218,120),true);
  text(h,36,620,L"R = restart     ESC = game room     M = music on/off     Click / drag",14,muted);
 }
 void paint(){PAINTSTRUCT ps;HDC h=BeginPaint(hwndMain,&ps);RECT rc;GetClientRect(hwndMain,&rc);pixelBackdrop(h,rc.right,rc.bottom);if(game==MENU)drawMenu(h);else drawGame(h);EndPaint(hwndMain,&ps);}
@@ -316,6 +388,18 @@ void mouseDown(int x,int y){
   for(int i=0;i<7;i++){int col=i%3,row=i/3,xx=36+col*310,yy=215+row*145;if(x>=xx&&x<=xx+282&&y>=yy&&y<=yy+116){resetGame((Game)(i+1));return;}}return;
  }
  if(game==SNAKES||game==LUDO){dice=rand()%6+1;if(game==SNAKES){moves+=dice;if(moves>=99)moves=0;}else{moves++;if(dice==6)score[turn]++;}turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);return;}
+ if(game==CHECKERS && playerCount<=2){
+  if(checkWinner>=0)return;
+  int c=(x-boardX)/cellSize,r=(y-boardY)/cellSize;
+  if(c<0||c>=8||r<0||r>=8)return;
+  if(selected<0){if(board[r][c]&&((board[r][c]-1)/2)==turn){auto opts=checkMovesFrom(r,c);if(!opts.empty())selected=r*8+c;}}
+  else{
+   int sr=selected/8,sc=selected%8;
+   if(sr==r&&sc==c&&!checkChain)selected=-1;
+   else if(applyCheckMove(sr,sc,r,c)){if(!checkChain)runCheckersAI();}
+  }
+  InvalidateRect(hwndMain,nullptr,TRUE);return;
+ }
  if(game==CHECKERS||game==CHESS){
   int c=(x-boardX)/cellSize,r=(y-boardY)/cellSize;
   if(c<0||c>=boardSize||r<0||r>=boardSize||!activeCell(r,c))return;
