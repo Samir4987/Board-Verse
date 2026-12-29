@@ -29,6 +29,12 @@ static bool poolPocketed[16]={},poolShotPocketed[16]={};
 static int poolGroup[2]={0,0},poolWinner=-1,poolFirstHit=-1;
 static bool poolMoving=false,poolCueScratch=false,poolFoul=false;
 static const int poolX=250,poolY=220,poolW=500,poolH=300,poolR=10;
+static POINT discBalls[13]{};
+static double discVX[13]={},discVY[13]={};
+static bool discPocketed[13]={},discShotPocketed[13]={};
+static bool discMoving=false,discFoul=false;
+static int discWinner=-1;
+static const int discX=250,discY=195,discW=500,discH=350,discR=13;
 static POINT dragStart{},dragNow{};
 static HWND hwndMain=nullptr;
 static int checkWinner=-1;
@@ -494,6 +500,90 @@ static void poolStep(){
  InvalidateRect(hwndMain,nullptr,FALSE);
 }
 
+static int discPlayerTotal(){return playerCount==1?2:playerCount;}
+static void discPlaceStriker(){
+ int side=turn%4;
+ if(side==0)discBalls[0]={discX+discW/2,discY+discH-40};
+ else if(side==1)discBalls[0]={discX+discW/2,discY+40};
+ else if(side==2)discBalls[0]={discX+discW-40,discY+discH/2};
+ else discBalls[0]={discX+40,discY+discH/2};
+}
+static void discReset(){
+ ballCount=13;discMoving=false;discFoul=false;discWinner=-1;
+ for(int i=0;i<13;i++){discVX[i]=discVY[i]=0;discPocketed[i]=discShotPocketed[i]=false;}
+ for(int p=0;p<4;p++)for(int k=0;k<3;k++){
+  int i=1+p*3+k;
+  discBalls[i]={discX+discW/2+(p%2?1:-1)*(k-1)*27,
+                discY+discH/2+(p<2?-1:1)*(35+(k%2)*20)};
+ }
+ discPlaceStriker();
+}
+static bool discPocketAt(double x,double y){
+ const int px[4]={discX+17,discX+discW-17,discX+17,discX+discW-17};
+ const int py[4]={discY+17,discY+17,discY+discH-17,discY+discH-17};
+ for(int i=0;i<4;i++)if(hypot(x-px[i],y-py[i])<22)return true;
+ return false;
+}
+static void discStartAI(){
+ if(playerCount!=1||turn!=1||discWinner>=0||discMoving)return;
+ int target=-1;double best=1e12;
+ for(int i=1;i<13;i++)if(!discPocketed[i]&&(i-1)/3==turn){
+  double d=hypot((double)discBalls[i].x-discBalls[0].x,(double)discBalls[i].y-discBalls[0].y);
+  if(d<best){best=d;target=i;}
+ }
+ if(target<0)return;
+ double dx=discBalls[target].x-discBalls[0].x,dy=discBalls[target].y-discBalls[0].y,d=hypot(dx,dy);
+ if(d<1)return;
+ for(int i=0;i<13;i++)discShotPocketed[i]=false;
+ discFoul=false;discVX[0]=dx/d*8.0;discVY[0]=dy/d*8.0;discMoving=true;moves++;
+}
+static void discFinishShot(){
+ bool own=false;
+ for(int i=1;i<13;i++)if(discShotPocketed[i]&&(i-1)/3==turn)own=true;
+ if(discShotPocketed[0]){discFoul=true;discPocketed[0]=false;discPlaceStriker();}
+ for(int i=1;i<13;i++)if(discShotPocketed[i]&&(i-1)/3!=turn)discFoul=true;
+ int remaining=0;for(int i=1;i<13;i++)if((i-1)/3==turn&&!discPocketed[i])remaining++;
+ if(remaining==0&&!discFoul)discWinner=turn;
+ if(discWinner<0&&(discFoul||!own))turn=(turn+1)%discPlayerTotal();
+ for(int i=0;i<13;i++)discShotPocketed[i]=false;
+ discFoul=false;discPlaceStriker();
+ if(discWinner<0)discStartAI();
+ InvalidateRect(hwndMain,nullptr,TRUE);
+}
+static void discStep(){
+ if(!discMoving)return;
+ bool moving=false;
+ const double left=discX+27,right=discX+discW-27,top=discY+27,bottom=discY+discH-27;
+ for(int i=0;i<13;i++)if(!discPocketed[i]){
+  discBalls[i].x+=(LONG)discVX[i];discBalls[i].y+=(LONG)discVY[i];
+  if(discPocketAt(discBalls[i].x,discBalls[i].y)){
+   discPocketed[i]=true;discShotPocketed[i]=true;discVX[i]=discVY[i]=0;continue;
+  }
+  if(discBalls[i].x<left+discR){discBalls[i].x=(LONG)(left+discR);discVX[i]=fabs(discVX[i])*0.90;}
+  if(discBalls[i].x>right-discR){discBalls[i].x=(LONG)(right-discR);discVX[i]=-fabs(discVX[i])*0.90;}
+  if(discBalls[i].y<top+discR){discBalls[i].y=(LONG)(top+discR);discVY[i]=fabs(discVY[i])*0.90;}
+  if(discBalls[i].y>bottom-discR){discBalls[i].y=(LONG)(bottom-discR);discVY[i]=-fabs(discVY[i])*0.90;}
+  discVX[i]*=0.990;discVY[i]*=0.990;
+  if(fabs(discVX[i])+fabs(discVY[i])>0.10)moving=true;else discVX[i]=discVY[i]=0;
+ }
+ for(int i=0;i<13;i++)if(!discPocketed[i])for(int j=i+1;j<13;j++)if(!discPocketed[j]){
+  double dx=discBalls[j].x-discBalls[i].x,dy=discBalls[j].y-discBalls[i].y,d=hypot(dx,dy);
+  if(d>0&&d<discR*2){
+   double nx=dx/d,ny=dy/d,rel=(discVX[i]-discVX[j])*nx+(discVY[i]-discVY[j])*ny;
+   if(rel>0){discVX[i]-=rel*nx;discVY[i]-=rel*ny;discVX[j]+=rel*nx;discVY[j]+=rel*ny;}
+   double push=(discR*2-d)/2.0;
+   discBalls[i].x-=(LONG)(nx*push);discBalls[i].y-=(LONG)(ny*push);
+   discBalls[j].x+=(LONG)(nx*push);discBalls[j].y+=(LONG)(ny*push);
+  }
+ }
+ if(!moving){
+  discMoving=false;
+  for(int i=0;i<13;i++)if(!discPocketed[i]&&(fabs(discVX[i])+fabs(discVY[i])>0.10))discMoving=true;
+  if(!discMoving)discFinishShot();
+ }
+ InvalidateRect(hwndMain,nullptr,FALSE);
+}
+
 void resetGame(Game g){
  game=g;startMusic(g);turn=0;dice=1;selected=-1;moves=0;checkWinner=-1;checkChain=false;chessWinner=-1;chessDraw=0;castleWK=castleWQ=castleBK=castleBQ=true;epRow=epCol=-1;
  for(int &v:score)v=0;for(int &v:token)v=0;
@@ -866,6 +956,23 @@ void drawGame(HDC h){
    text(h,36,478,L"Shots: "+std::to_wstring(moves),14,muted);
    if(carromQueenState==2)text(h,36,515,L"QUEEN COVERED",13,RGB(255,205,120),true);
    if(carromWinner>=0)pixelTitle(h,36,555,L"TEAM "+std::to_wstring(carromWinner+1)+L" WINS!",18,RGB(255,218,120));
+  }else if(game==DISCPOOL){
+   int x=discX,y=discY,w=discW,hh=discH;
+   fill(h,x-13,y-13,w+26,hh+26,RGB(79,48,39));outline(h,x-13,y-13,w+26,hh+26,RGB(225,190,133),6);
+   fill(h,x,y,w,hh,RGB(31,105,116));outline(h,x,y,w,hh,RGB(202,169,112),8);
+   const int px[4]={x+17,x+w-17,x+17,x+w-17},py[4]={y+17,y+17,y+hh-17,y+hh-17};
+   for(int i=0;i<4;i++){circle(h,px[i],py[i],22,RGB(5,10,16));circle(h,px[i],py[i],16,RGB(0,0,0));}
+   line(h,x+40,y+hh/2,x+w-40,y+hh/2,RGB(87,156,157),1);
+   for(int p=0;p<4;p++){int cx=p<2?x+w/2:(p==2?x+40:x+w-40);int cy=p==0?y+38:p==1?y+hh-38:y+hh/2;circle(h,cx,cy,20,RGB(223,201,156));circle(h,cx,cy,2,RGB(115,78,51));}
+   for(int i=1;i<13;i++)if(!discPocketed[i]){COLORREF co=playerColors[(i-1)/3];circle(h,discBalls[i].x+3,discBalls[i].y+4,discR,RGB(8,17,23));circle(h,discBalls[i].x,discBalls[i].y,discR,co);circle(h,discBalls[i].x-4,discBalls[i].y-4,4,RGB(255,255,255));circle(h,discBalls[i].x,discBalls[i].y,4,RGB(239,230,207));}
+   if(!discPocketed[0]){circle(h,discBalls[0].x+3,discBalls[0].y+4,discR+2,RGB(8,17,23));circle(h,discBalls[0].x,discBalls[0].y,discR+1,RGB(246,238,214));circle(h,discBalls[0].x-4,discBalls[0].y-4,4,RGB(255,255,255));}
+   if(dragging){line(h,discBalls[0].x,discBalls[0].y,dragNow.x,dragNow.y,RGB(255,240,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
+   text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);
+   text(h,36,285,L"Your discs: "+std::to_wstring((int)std::count(discPocketed+1+turn*3,discPocketed+1+(turn+1)*3,true))+L" / 3",15,playerColors[turn],true);
+   text(h,36,330,L"Pocket all 3",15,muted);text(h,36,353,L"of your colour.",15,muted);
+   text(h,36,405,L"Pull back from",14,muted);text(h,36,428,L"the striker and",14,muted);text(h,36,451,L"release to flick.",14,muted);
+   text(h,36,495,L"Power = pull length",13,muted);text(h,36,525,L"Shots: "+std::to_wstring(moves),14,muted);
+   if(discWinner>=0)pixelTitle(h,36,565,L"PLAYER "+std::to_wstring(discWinner+1)+L" WINS!",18,RGB(255,218,120));
   }else{
    int x=poolX,y=poolY,w=poolW,hh=poolH;
    fill(h,x-12,y-12,w+24,hh+24,RGB(101,61,39));outline(h,x-12,y-12,w+24,hh+24,RGB(225,191,128),5);
@@ -971,7 +1078,7 @@ void mouseDown(int x,int y){
   if(hypot((double)x-balls[0].x,(double)y-balls[0].y)<=22){dragging=true;dragStart=balls[0];dragNow={x,y};SetCapture(hwndMain);}
   return;
  }
- if(game==DISCPOOL&&x>=250&&x<=750&&y>=220&&y<=520){dragging=true;dragStart={x,y};dragNow=dragStart;SetCapture(hwndMain);}
+ if(game==DISCPOOL){if(discMoving||discWinner>=0)return;if(hypot((double)x-discBalls[0].x,(double)y-discBalls[0].y)<=24){dragging=true;dragStart=discBalls[0];dragNow={x,y};SetCapture(hwndMain);}return;}
 }
 void mouseUp(int x,int y){if(dragging){dragging=false;ReleaseCapture();
  if(game==CARROM){
@@ -984,12 +1091,13 @@ void mouseUp(int x,int y){if(dragging){dragging=false;ReleaseCapture();
   if(len>4){double power=std::min(14.0,len*0.12);for(int i=0;i<16;i++)poolShotPocketed[i]=false;poolFirstHit=-1;poolCueScratch=false;poolFoul=false;poolVX[0]=dx/len*power;poolVY[0]=dy/len*power;poolMoving=true;moves++;}
   InvalidateRect(hwndMain,nullptr,TRUE);return;
  }
+ if(game==DISCPOOL){double dx=dragStart.x-x,dy=dragStart.y-y,len=hypot(dx,dy);if(len>4){double power=std::min(13.0,len*0.14);for(int i=0;i<13;i++)discShotPocketed[i]=false;discFoul=false;discVX[0]=dx/len*power;discVY[0]=dy/len*power;discMoving=true;moves++;}InvalidateRect(hwndMain,nullptr,TRUE);return;}
  int dx=dragStart.x-x,dy=dragStart.y-y;for(int i=0;i<ballCount;i++){balls[i].x+=dx/5+(rand()%9-4);balls[i].y+=dy/5+(rand()%9-4);}score[turn]++;moves++;turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);
 }}
 LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
  switch(m){
  case WM_PAINT:paint();return 0;
- case WM_TIMER:animationFrame++;if(game==CARROM)carromStep();if(game==POOL)poolStep();InvalidateRect(w,nullptr,FALSE);return 0;
+ case WM_TIMER:animationFrame++;if(game==CARROM)carromStep();if(game==POOL)poolStep();if(game==DISCPOOL)discStep();InvalidateRect(w,nullptr,FALSE);return 0;
  case WM_POINTERDOWN:case WM_POINTERUPDATE:case WM_POINTERUP:{
   POINTER_INFO pi{};
   if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&pi)){
