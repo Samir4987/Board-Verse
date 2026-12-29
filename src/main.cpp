@@ -20,7 +20,9 @@ static int playerCount=1;
 static int board[24][24]={};
 static int boardSize=8,cellSize=62,boardX=290,boardY=200;
 static int token[4]={0,0,0,0};
-static POINT balls[16];
+static POINT balls[16]; // Legacy fallback storage; not used by Carrom or Pool.
+static POINT carromCoins[19]{};
+static POINT poolBalls[16]{};
 static int ballCount=0;
 static bool dragging=false;
 static bool aiEnabled=true;
@@ -64,19 +66,19 @@ static void carromPlaceStriker(){
  else carromStriker={carromBoardX+42,carromBoardY+carromBoardSize/2};
 }
 static void carromReset(){
- ballCount=19;carromWinner=-1;carromQueenState=0;carromLastTeam=-1;
+ carromWinner=-1;carromQueenState=0;carromLastTeam=-1;
  carromMoving=false;carromShotPocketed=false;carromOwnPocketed=false;
  for(int i=0;i<20;i++)carromVX[i]=carromVY[i]=0;
  for(int i=0;i<19;i++)carromPocketed[i]=false;
  const double pi=3.14159265358979323846;
  int cx=carromBoardX+carromBoardSize/2,cy=carromBoardY+carromBoardSize/2;
- balls[18]={cx,cy};
+ carromCoins[18]={cx,cy};
  int k=0;
  for(int ring=1;ring<=2;ring++){
   int count=ring==1?6:12;double radius=ring==1?22.0:44.0;
   for(int j=0;j<count;j++){
    double a=(2*pi*j/count)+(ring==2?pi/12:0);
-   balls[k++]={(LONG)(cx+cos(a)*radius),(LONG)(cy+sin(a)*radius)};
+   carromCoins[k++]={(LONG)(cx+cos(a)*radius),(LONG)(cy+sin(a)*radius)};
   }
  }
  // Alternate the two coin colours around the rack; the queen is the red centre coin.
@@ -96,12 +98,12 @@ static void carromPocketCoin(int i){
  int coinTeam=i<9?0:1;
  if(coinTeam==team){score[team]++;carromOwnPocketed=true;}
  else score[coinTeam]++;
- balls[i]={-1000,-1000};carromVX[i]=carromVY[i]=0;
+ carromCoins[i]={-1000,-1000};carromVX[i]=carromVY[i]=0;
 }
 static void carromRespotQueen(){
  if(carromQueenState==1&&!carromOwnPocketed){
   carromPocketed[18]=false;
-  balls[18]={carromBoardX+carromBoardSize/2,carromBoardY+carromBoardSize/2};
+  carromCoins[18]={carromBoardX+carromBoardSize/2,carromBoardY+carromBoardSize/2};
   carromQueenState=0;carromLastTeam=-1;
  }
 }
@@ -125,14 +127,14 @@ static void carromStep(){
  const double top=carromBoardY+28,bottom=carromBoardY+carromBoardSize-28;
  bool moving=false;
  for(int i=0;i<19;i++)if(!carromPocketed[i]){
-  balls[i].x+=(LONG)carromVX[i];balls[i].y+=(LONG)carromVY[i];
+  carromCoins[i].x+=(LONG)carromVX[i];carromCoins[i].y+=(LONG)carromVY[i];
   // Retain sub-pixel movement by applying rounded velocity after updating it below.
-  double nx=balls[i].x,ny=balls[i].y;
+  double nx=carromCoins[i].x,ny=carromCoins[i].y;
   if(carromInsidePocket(nx,ny)){carromPocketCoin(i);continue;}
-  if(nx<left+9){balls[i].x=(LONG)(left+9);carromVX[i]=fabs(carromVX[i])*0.88;}
-  if(nx>right-9){balls[i].x=(LONG)(right-9);carromVX[i]=-fabs(carromVX[i])*0.88;}
-  if(ny<top+9){balls[i].y=(LONG)(top+9);carromVY[i]=fabs(carromVY[i])*0.88;}
-  if(ny>bottom-9){balls[i].y=(LONG)(bottom-9);carromVY[i]=-fabs(carromVY[i])*0.88;}
+  if(nx<left+9){carromCoins[i].x=(LONG)(left+9);carromVX[i]=fabs(carromVX[i])*0.88;}
+  if(nx>right-9){carromCoins[i].x=(LONG)(right-9);carromVX[i]=-fabs(carromVX[i])*0.88;}
+  if(ny<top+9){carromCoins[i].y=(LONG)(top+9);carromVY[i]=fabs(carromVY[i])*0.88;}
+  if(ny>bottom-9){carromCoins[i].y=(LONG)(bottom-9);carromVY[i]=-fabs(carromVY[i])*0.88;}
   carromVX[i]*=0.992;carromVY[i]*=0.992;
   if(fabs(carromVX[i])+fabs(carromVY[i])>0.08)moving=true;else carromVX[i]=carromVY[i]=0;
  }
@@ -151,18 +153,18 @@ static void carromStep(){
  }
  // Equal-mass coin collisions.
  for(int i=0;i<19;i++)if(!carromPocketed[i])for(int j=i+1;j<19;j++)if(!carromPocketed[j]){
-  double dx=balls[j].x-balls[i].x,dy=balls[j].y-balls[i].y,d=hypot(dx,dy);
+  double dx=carromCoins[j].x-carromCoins[i].x,dy=carromCoins[j].y-carromCoins[i].y,d=hypot(dx,dy);
   if(d>0&&d<18.0){double nx=dx/d,ny=dy/d,rel=(carromVX[i]-carromVX[j])*nx+(carromVY[i]-carromVY[j])*ny;
    if(rel>0){carromVX[i]-=rel*nx;carromVY[i]-=rel*ny;carromVX[j]+=rel*nx;carromVY[j]+=rel*ny;}
-   double push=(18.0-d)/2.0;balls[i].x-=(LONG)(nx*push);balls[i].y-=(LONG)(ny*push);balls[j].x+=(LONG)(nx*push);balls[j].y+=(LONG)(ny*push);
+   double push=(18.0-d)/2.0;carromCoins[i].x-=(LONG)(nx*push);carromCoins[i].y-=(LONG)(ny*push);carromCoins[j].x+=(LONG)(nx*push);carromCoins[j].y+=(LONG)(ny*push);
   }
  }
  // Striker-to-coin collisions.
  if(carromStriker.x>0)for(int i=0;i<19;i++)if(!carromPocketed[i]){
-  double dx=balls[i].x-carromStriker.x,dy=balls[i].y-carromStriker.y,d=hypot(dx,dy);
+  double dx=carromCoins[i].x-carromStriker.x,dy=carromCoins[i].y-carromStriker.y,d=hypot(dx,dy);
   if(d>0&&d<22.0){double nx=dx/d,ny=dy/d,rel=(carromVX[19]-carromVX[i])*nx+(carromVY[19]-carromVY[i])*ny;
    if(rel>0){carromVX[19]-=rel*nx;carromVY[19]-=rel*ny;carromVX[i]+=rel*nx;carromVY[i]+=rel*ny;}
-   double push=(22.0-d)/2.0;carromStriker.x-=(LONG)(nx*push);carromStriker.y-=(LONG)(ny*push);balls[i].x+=(LONG)(nx*push);balls[i].y+=(LONG)(ny*push);
+   double push=(22.0-d)/2.0;carromStriker.x-=(LONG)(nx*push);carromStriker.y-=(LONG)(ny*push);carromCoins[i].x+=(LONG)(nx*push);carromCoins[i].y+=(LONG)(ny*push);
   }
  }
  if(!moving){
@@ -171,8 +173,8 @@ static void carromStep(){
   else carromFinishShot();
   if(playerCount==1&&turn==1&&carromWinner<0){ // lightweight computer turn
    int target=-1;double best=1e9;
-   for(int i=0;i<18;i++)if(!carromPocketed[i]&&((i<9?0:1)==1)){double d=hypot((double)balls[i].x-carromStriker.x,(double)balls[i].y-carromStriker.y);if(d<best){best=d;target=i;}}
-   if(target>=0){double dx=balls[target].x-carromStriker.x,dy=balls[target].y-carromStriker.y,d=hypot(dx,dy);if(d>0){carromVX[19]=dx/d*8.0;carromVY[19]=dy/d*8.0;carromMoving=true;carromShotPocketed=false;carromOwnPocketed=false;}}
+   for(int i=0;i<18;i++)if(!carromPocketed[i]&&((i<9?0:1)==1)){double d=hypot((double)carromCoins[i].x-carromStriker.x,(double)carromCoins[i].y-carromStriker.y);if(d<best){best=d;target=i;}}
+   if(target>=0){double dx=carromCoins[target].x-carromStriker.x,dy=carromCoins[target].y-carromStriker.y,d=hypot(dx,dy);if(d>0){carromVX[19]=dx/d*8.0;carromVY[19]=dy/d*8.0;carromMoving=true;carromShotPocketed=false;carromOwnPocketed=false;}}
   }
  }
  InvalidateRect(hwndMain,nullptr,FALSE);
@@ -411,12 +413,12 @@ static void poolReset(){
  ballCount=16;poolMoving=false;poolWinner=-1;poolFirstHit=-1;
  poolCueScratch=false;poolFoul=false;poolGroup[0]=poolGroup[1]=0;
  for(int i=0;i<16;i++){poolVX[i]=poolVY[i]=0;poolPocketed[i]=false;poolShotPocketed[i]=false;}
- balls[0]={poolX+105,poolY+poolH/2};
+ poolBalls[0]={poolX+105,poolY+poolH/2};
  const int rack[15]={1,9,2,10,8,3,11,4,12,5,13,6,14,7,15};
  int k=0;
  for(int row=0;row<5;row++)for(int col=0;col<=row;col++){
   int i=rack[k++];
-  balls[i]={poolX+365+row*17,poolY+poolH/2+(col*2-row)*10};
+  poolBalls[i]={poolX+365+row*17,poolY+poolH/2+(col*2-row)*10};
  }
 }
 static bool poolPocketAt(double x,double y){
@@ -429,15 +431,15 @@ static void poolStartAI(){
  if(playerCount!=1||turn!=1||poolWinner>=0||poolMoving)return;
  int target=-1;double best=1e12;
  for(int i=1;i<=15;i++)if(!poolPocketed[i]&&poolIsOwn(1,i)){
-  double d=hypot((double)balls[i].x-balls[0].x,(double)balls[i].y-balls[0].y);
+  double d=hypot((double)poolBalls[i].x-poolBalls[0].x,(double)poolBalls[i].y-poolBalls[0].y);
   if(d<best){best=d;target=i;}
  }
  if(target<0)for(int i=1;i<=15;i++)if(!poolPocketed[i]&&i!=8){
-  double d=hypot((double)balls[i].x-balls[0].x,(double)balls[i].y-balls[0].y);
+  double d=hypot((double)poolBalls[i].x-poolBalls[0].x,(double)poolBalls[i].y-poolBalls[0].y);
   if(d<best){best=d;target=i;}
  }
  if(target<0)return;
- double dx=balls[target].x-balls[0].x,dy=balls[target].y-balls[0].y,d=hypot(dx,dy);
+ double dx=poolBalls[target].x-poolBalls[0].x,dy=poolBalls[target].y-poolBalls[0].y,d=hypot(dx,dy);
  if(d<1)return;
  for(int i=0;i<16;i++)poolShotPocketed[i]=false;
  poolFirstHit=-1;poolCueScratch=false;poolFoul=false;
@@ -454,7 +456,7 @@ static void poolFinishShot(){
   poolGroup[turn]=(firstGroupBall<=7?1:2);
   poolGroup[1-turn]=(firstGroupBall<=7?2:1);
  }
- if(poolCueScratch){poolFoul=true;poolPocketed[0]=false;balls[0]={poolX+105,poolY+poolH/2};poolVX[0]=poolVY[0]=0;}
+ if(poolCueScratch){poolFoul=true;poolPocketed[0]=false;poolBalls[0]={poolX+105,poolY+poolH/2};poolVX[0]=poolVY[0]=0;}
  if(poolFirstHit<0)poolFoul=true;
  else if(poolFirstHit==8&&poolGroup[turn]!=0)poolFoul=true;
  else if(poolFirstHit!=8&&poolGroup[turn]!=0&&!poolIsOwn(turn,poolFirstHit))poolFoul=true;
@@ -475,22 +477,22 @@ static void poolStep(){
  bool moving=false;
  const double left=poolX+27,right=poolX+poolW-27,top=poolY+27,bottom=poolY+poolH-27;
  for(int i=0;i<16;i++)if(!poolPocketed[i]){
-  balls[i].x+=(LONG)poolVX[i];balls[i].y+=(LONG)poolVY[i];
-  if(poolPocketAt(balls[i].x,balls[i].y)){
+  poolBalls[i].x+=(LONG)poolVX[i];poolBalls[i].y+=(LONG)poolVY[i];
+  if(poolPocketAt(poolBalls[i].x,poolBalls[i].y)){
    poolPocketed[i]=true;poolShotPocketed[i]=true;poolVX[i]=poolVY[i]=0;
    if(i==0){poolCueScratch=true;poolFoul=true;}
    continue;
   }
-  if(balls[i].x<left+poolR){balls[i].x=(LONG)(left+poolR);poolVX[i]=fabs(poolVX[i])*0.91;}
-  if(balls[i].x>right-poolR){balls[i].x=(LONG)(right-poolR);poolVX[i]=-fabs(poolVX[i])*0.91;}
-  if(balls[i].y<top+poolR){balls[i].y=(LONG)(top+poolR);poolVY[i]=fabs(poolVY[i])*0.91;}
-  if(balls[i].y>bottom-poolR){balls[i].y=(LONG)(bottom-poolR);poolVY[i]=-fabs(poolVY[i])*0.91;}
+  if(poolBalls[i].x<left+poolR){poolBalls[i].x=(LONG)(left+poolR);poolVX[i]=fabs(poolVX[i])*0.91;}
+  if(poolBalls[i].x>right-poolR){poolBalls[i].x=(LONG)(right-poolR);poolVX[i]=-fabs(poolVX[i])*0.91;}
+  if(poolBalls[i].y<top+poolR){poolBalls[i].y=(LONG)(top+poolR);poolVY[i]=fabs(poolVY[i])*0.91;}
+  if(poolBalls[i].y>bottom-poolR){poolBalls[i].y=(LONG)(bottom-poolR);poolVY[i]=-fabs(poolVY[i])*0.91;}
   poolVX[i]*=0.991;poolVY[i]*=0.991;
   if(fabs(poolVX[i])+fabs(poolVY[i])>0.10)moving=true;
   else poolVX[i]=poolVY[i]=0;
  }
  for(int i=0;i<16;i++)if(!poolPocketed[i])for(int j=i+1;j<16;j++)if(!poolPocketed[j]){
-  double dx=balls[j].x-balls[i].x,dy=balls[j].y-balls[i].y,d=hypot(dx,dy);
+  double dx=poolBalls[j].x-poolBalls[i].x,dy=poolBalls[j].y-poolBalls[i].y,d=hypot(dx,dy);
   if(d>0&&d<poolR*2){
    double nx=dx/d,ny=dy/d;
    double rel=(poolVX[i]-poolVX[j])*nx+(poolVY[i]-poolVY[j])*ny;
@@ -500,8 +502,8 @@ static void poolStep(){
     poolVX[i]-=rel*nx;poolVY[i]-=rel*ny;poolVX[j]+=rel*nx;poolVY[j]+=rel*ny;
    }
    double push=(poolR*2-d)/2.0;
-   balls[i].x-=(LONG)(nx*push);balls[i].y-=(LONG)(ny*push);
-   balls[j].x+=(LONG)(nx*push);balls[j].y+=(LONG)(ny*push);
+   poolBalls[i].x-=(LONG)(nx*push);poolBalls[i].y-=(LONG)(ny*push);
+   poolBalls[j].x+=(LONG)(nx*push);poolBalls[j].y+=(LONG)(ny*push);
   }
  }
  if(!moving){
@@ -964,7 +966,7 @@ void drawGame(HDC h){
    }
    for(int i=0;i<19;i++)if(!carromPocketed[i]){
     COLORREF co=i==18?RGB(194,45,54):(i<9?RGB(241,231,208):RGB(39,43,51));
-    circle(h,balls[i].x+2,balls[i].y+3,10,RGB(81,54,34));circle(h,balls[i].x,balls[i].y,9,co);circle(h,balls[i].x-3,balls[i].y-3,3,RGB(255,255,255));
+    circle(h,carromCoins[i].x+2,carromCoins[i].y+3,10,RGB(81,54,34));circle(h,carromCoins[i].x,carromCoins[i].y,9,co);circle(h,carromCoins[i].x-3,carromCoins[i].y-3,3,RGB(255,255,255));
    }
    if(carromStriker.x>0){circle(h,carromStriker.x+2,carromStriker.y+3,15,RGB(76,50,31));circle(h,carromStriker.x,carromStriker.y,13,RGB(236,191,91));circle(h,carromStriker.x,carromStriker.y,7,RGB(245,229,190));}
    if(dragging){line(h,dragStart.x,dragStart.y,dragNow.x,dragNow.y,RGB(255,247,188),3);circle(h,dragNow.x,dragNow.y,5,ink);}
@@ -1003,9 +1005,9 @@ void drawGame(HDC h){
    for(int i=0;i<6;i++){circle(h,px[i],py[i],17,RGB(8,12,14));circle(h,px[i],py[i],12,RGB(3,7,9));}
    line(h,x+105,y+28,x+105,y+hh-28,RGB(223,208,166),1);
    circle(h,x+105,y+hh/2,3,RGB(223,208,166));
-   for(int i=1;i<=15;i++)if(!poolPocketed[i])drawPoolBall(h,balls[i].x,balls[i].y,10,i);
-   if(!poolPocketed[0]){circle(h,balls[0].x+2,balls[0].y+3,11,RGB(8,16,24));circle(h,balls[0].x,balls[0].y,10,RGB(244,242,228));circle(h,balls[0].x-3,balls[0].y-3,3,RGB(255,255,255));}
-   if(dragging){line(h,balls[0].x,balls[0].y,dragNow.x,dragNow.y,RGB(255,239,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
+   for(int i=1;i<=15;i++)if(!poolPocketed[i])drawPoolBall(h,poolBalls[i].x,poolBalls[i].y,10,i);
+   if(!poolPocketed[0]){circle(h,poolBalls[0].x+2,poolBalls[0].y+3,11,RGB(8,16,24));circle(h,poolBalls[0].x,poolBalls[0].y,10,RGB(244,242,228));circle(h,poolBalls[0].x-3,poolBalls[0].y-3,3,RGB(255,255,255));}
+   if(dragging){line(h,poolBalls[0].x,poolBalls[0].y,dragNow.x,dragNow.y,RGB(255,239,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
    text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);
    text(h,36,285,L"P1: "+std::wstring(poolGroup[0]==0?L"Open":poolGroup[0]==1?L"Solids":L"Stripes"),15,RGB(244,231,204),true);
    text(h,36,312,L"P2: "+std::wstring(poolGroup[1]==0?L"Open":poolGroup[1]==1?L"Solids":L"Stripes"),15,RGB(190,207,225),true);
@@ -1095,7 +1097,7 @@ void mouseDown(int x,int y){
  }
  if(game==POOL){
   if(poolMoving||poolWinner>=0||poolPocketed[0])return;
-  if(hypot((double)x-balls[0].x,(double)y-balls[0].y)<=22){dragging=true;dragStart=balls[0];dragNow={x,y};SetCapture(hwndMain);}
+  if(hypot((double)x-poolBalls[0].x,(double)y-poolBalls[0].y)<=22){dragging=true;dragStart=poolBalls[0];dragNow={x,y};SetCapture(hwndMain);}
   return;
  }
  if(game==DISCPOOL){if(discMoving||discWinner>=0)return;if(hypot((double)x-discBalls[0].x,(double)y-discBalls[0].y)<=24){dragging=true;dragStart=discBalls[0];dragNow={x,y};SetCapture(hwndMain);}return;}
