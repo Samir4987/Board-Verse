@@ -220,7 +220,7 @@ void setupLargeBoard(){
  }
 }
 void resetGame(Game g){
- game=g;startMusic(g);turn=0;dice=1;selected=-1;moves=0;checkWinner=-1;checkChain=false;
+ game=g;startMusic(g);turn=0;dice=1;selected=-1;moves=0;checkWinner=-1;checkChain=false;chessWinner=-1;chessDraw=0;castleWK=castleWQ=castleBK=castleBQ=true;epRow=epCol=-1;
  for(int &v:score)v=0;for(int &v:token)v=0;
  for(auto &row:board)for(int &v:row)v=0;
  boardSize=(g==CHECKERS||g==CHESS)?((playerCount>=3)?24:8):8;
@@ -229,10 +229,114 @@ void resetGame(Game g){
   if(playerCount>=3)setupLargeBoard();
   else for(int y=0;y<8;y++)for(int x=0;x<8;x++){
    if(g==CHECKERS){if(y<3&&(x+y)%2)board[y][x]=1;if(y>4&&(x+y)%2)board[y][x]=3;}
-   else{int back[8]={4,2,3,5,6,3,2,4};if(y==0)board[y][x]=back[x];if(y==1)board[y][x]=1;if(y==6)board[y][x]=7;if(y==7)board[y][x]=back[x]+6;}
+   else{int back[8]={2,3,4,5,6,4,3,2};if(y==0)board[y][x]=back[x]+6;if(y==1)board[y][x]=7;if(y==6)board[y][x]=1;if(y==7)board[y][x]=back[x];}
   }
  }
  if(g==POOL||g==CARROM||g==DISCPOOL){ballCount=(g==POOL?10:9);for(int i=0;i<ballCount;i++)balls[i]={500+(i%4)*23-(i/4)*10,280+(i/4)*24};}
+ InvalidateRect(hwndMain,nullptr,TRUE);
+}
+
+
+struct ChessMove { int fr,fc,tr,tc; bool ep,castle; };
+static bool castleWK=true,castleWQ=true,castleBK=true,castleBQ=true;
+static int epRow=-1,epCol=-1,chessWinner=-1,chessDraw=0;
+static int chessOwner(int v){return v?((v-1)/6):-1;}
+static int chessType(int v){return v?(v-1)%6+1:0;}
+static bool inside8(int r,int c){return r>=0&&r<8&&c>=0&&c<8;}
+static bool squareAttacked(int r,int c,int by){
+ for(int sr=0;sr<8;sr++)for(int sc=0;sc<8;sc++){
+  int v=board[sr][sc];if(!v||chessOwner(v)!=by)continue;
+  int t=chessType(v),dr=r-sr,dc=c-sc;
+  if(t==1){int dir=by==0?-1:1;if(dr==dir&&abs(dc)==1)return true;}
+  else if(t==3){if((abs(dr)==2&&abs(dc)==1)||(abs(dr)==1&&abs(dc)==2))return true;}
+  else{
+   bool diag=abs(dr)==abs(dc)&&dr!=0,straight=(dr==0) != (dc==0);
+   if((t==2&&!straight)||(t==4&&!diag)||(t==5&&!diag&&!straight))continue;
+   if(t==6&&std::max(abs(dr),abs(dc))!=1)continue;
+   int steps=std::max(abs(dr),abs(dc)),rr=(dr>0)-(dr<0),cc=(dc>0)-(dc<0);bool clear=true;
+   for(int k=1;k<steps;k++)if(board[sr+rr*k][sc+cc*k]){clear=false;break;}
+   if(clear)return true;
+  }
+ }
+ return false;
+}
+static bool kingInCheck(int side){
+ int kr=-1,kc=-1;
+ for(int r=0;r<8;r++)for(int c=0;c<8;c++)if(board[r][c]&&chessOwner(board[r][c])==side&&chessType(board[r][c])==6){kr=r;kc=c;}
+ if(kr<0)return true;
+ return squareAttacked(kr,kc,1-side);
+}
+static void rawChessMove(const ChessMove&m){
+ int p=board[m.fr][m.fc];board[m.tr][m.tc]=p;board[m.fr][m.fc]=0;
+ if(m.ep)board[m.fr][m.tc]=0;
+ if(m.castle){if(m.tc==6){board[m.tr][5]=board[m.tr][7];board[m.tr][7]=0;}else if(m.tc==2){board[m.tr][3]=board[m.tr][0];board[m.tr][0]=0;}}
+ if(chessType(p)==1&&(m.tr==0||m.tr==7))board[m.tr][m.tc]=(chessOwner(p)*6)+5;
+}
+static std::vector<ChessMove> pseudoChessMoves(int side){
+ std::vector<ChessMove> v;
+ const int dirs[8][2]={{-1,-1},{-1,0},{-1,1},{0,-1},{0,1},{1,-1},{1,0},{1,1}};
+ for(int r=0;r<8;r++)for(int c=0;c<8;c++){
+  int p=board[r][c];if(!p||chessOwner(p)!=side)continue;
+  int t=chessType(p);
+  auto add=[&](int rr,int cc,bool ep=false,bool castle=false){if(inside8(rr,cc)&&(chessOwner(board[rr][cc])!=side)&&chessType(board[rr][cc])!=6)v.push_back({r,c,rr,cc,ep,castle});};
+  if(t==1){
+   int d=side==0?-1:1,nr=r+d;
+   if(inside8(nr,c)&&!board[nr][c]){add(nr,c);if((side==0&&r==6)||(side==1&&r==1)){int rr=r+2*d;if(!board[rr][c])add(rr,c);}}
+   for(int dc:{-1,1}){int cc=c+dc;if(!inside8(nr,cc))continue;if(board[nr][cc]&&chessOwner(board[nr][cc])!=side&&chessType(board[nr][cc])!=6)add(nr,cc);else if(nr==epRow&&cc==epCol)add(nr,cc,true);}
+  }else if(t==3){
+   const int k[8][2]={{-2,-1},{-2,1},{-1,-2},{-1,2},{1,-2},{1,2},{2,-1},{2,1}};
+   for(auto &d:k)add(r+d[0],c+d[1]);
+  }else{
+   for(auto &d:dirs){
+    bool diagonal=d[0]&&d[1],straight=(d[0]==0||d[1]==0);
+    if((t==2&&!straight)||(t==4&&!diagonal)||(t==6&&std::max(abs(d[0]),abs(d[1]))!=1))continue;
+    for(int k=1;k<8;k++){int rr=r+d[0]*k,cc=c+d[1]*k;if(!inside8(rr,cc))break;if(chessOwner(board[rr][cc])==side)break;if(chessType(board[rr][cc])==6)break;add(rr,cc);if(board[rr][cc])break;if(t==6)break;}
+   }
+  }
+ }
+ // Castling: home king/rook, clear route, and no attacked transit squares.
+ int row=side==0?7:0,king=side==0?6:12,rook=side==0?2:8;
+ bool ks=side==0?castleWK:castleBK,qs=side==0?castleWQ:castleBQ;
+ if(board[row][4]==king&&!kingInCheck(side)){
+  if(ks&&board[row][7]==rook&&!board[row][5]&&!board[row][6]&&!squareAttacked(row,5,1-side)&&!squareAttacked(row,6,1-side))v.push_back({row,4,row,6,false,true});
+  if(qs&&board[row][0]==rook&&!board[row][1]&&!board[row][2]&&!board[row][3]&&!squareAttacked(row,3,1-side)&&!squareAttacked(row,2,1-side))v.push_back({row,4,row,2,false,true});
+ }
+ return v;
+}
+static std::vector<ChessMove> legalChessMoves(int side){
+ auto pseudo=pseudoChessMoves(side);std::vector<ChessMove> legal;
+ for(auto m:pseudo){
+  int save[8][8];for(int r=0;r<8;r++)for(int c=0;c<8;c++)save[r][c]=board[r][c];
+  rawChessMove(m);bool safe=!kingInCheck(side);
+  for(int r=0;r<8;r++)for(int c=0;c<8;c++)board[r][c]=save[r][c];
+  if(safe)legal.push_back(m);
+ }
+ return legal;
+}
+static bool applyChessMove(int fr,int fc,int tr,int tc){
+ auto legal=legalChessMoves(turn);
+ auto it=std::find_if(legal.begin(),legal.end(),[&](const ChessMove&m){return m.fr==fr&&m.fc==fc&&m.tr==tr&&m.tc==tc;});
+ if(it==legal.end())return false;
+ int moving=board[fr][fc],captured=board[tr][tc];
+ if(chessType(moving)==6){if(turn==0)castleWK=castleWQ=false;else castleBK=castleBQ=false;}
+ if(chessType(moving)==2&&fr==(turn==0?7:0)){if(fc==0){if(turn==0)castleWQ=false;else castleBQ=false;}if(fc==7){if(turn==0)castleWK=false;else castleBK=false;}}
+ if(chessType(captured)==2&&tr==(turn==0?0:7)){if(tc==0){if(turn==1)castleWQ=false;else castleBQ=false;}if(tc==7){if(turn==1)castleWK=false;else castleBK=false;}}
+ epRow=epCol=-1;if(chessType(moving)==1&&abs(tr-fr)==2){epRow=(tr+fr)/2;epCol=fc;}
+ rawChessMove(*it);moves++;selected=-1;
+ turn=1-turn;
+ auto replies=legalChessMoves(turn);
+ if(replies.empty()){if(kingInCheck(turn))chessWinner=1-turn;else chessDraw=1;}
+ return true;
+}
+static void chessAI(){
+ if(playerCount!=1||turn!=1||chessWinner>=0||chessDraw)return;
+ auto v=legalChessMoves(1);
+ if(!v.empty()){
+  // Prefer captures and promotions; otherwise choose a legal move.
+  int best=-999;std::vector<ChessMove> choices;
+  for(auto&m:v){int target=board[m.tr][m.tc];int value=target?10+chessType(target):0;if(chessType(board[m.fr][m.fc])==1&&m.tr==7)value+=8;if(value>best){best=value;choices.clear();}if(value==best)choices.push_back(m);}
+  auto m=choices[rand()%choices.size()];applyChessMove(m.fr,m.fc,m.tr,m.tc);
+ }
  InvalidateRect(hwndMain,nullptr,TRUE);
 }
 
@@ -307,7 +411,7 @@ static void runCheckersAI(){
 
 void aiTurn(){
  if(!aiEnabled||playerCount!=1||turn!=1)return;
- if(game==CHECKERS){runCheckersAI();return;}
+ if(game==CHECKERS){runCheckersAI();return;}if(game==CHESS){chessAI();return;}
  if(game==LUDO){dice=rand()%6+1;moves++;if(dice==6)score[1]++;turn=0;}
  else if(game==SNAKES){dice=rand()%6+1;moves+=dice;if(moves>=99)moves=0;turn=0;}
  else if(game==CHECKERS||game==CHESS){
@@ -367,7 +471,7 @@ void drawGame(HDC h){
   text(h,36,285,L"Select a piece,",15,muted);text(h,36,310,L"then a destination.",15,muted);
   text(h,36,365,L"Moves: "+std::to_wstring(moves),16,muted);
   if(playerCount>=3)text(h,36,420,L"24 x 24 variant board",14,accent,true);
-  text(h,36,454,game==CHECKERS?L"Legal moves + compulsory captures":L"Prototype movement rules",14,muted);
+  text(h,36,454,game==CHECKERS?L"Legal moves + compulsory captures":L"Legal chess moves + king safety",14,muted);
   if(playerCount==3)text(h,36,476,L"Triangle: 3 home edges (prototype)",13,muted);
   if(playerCount==4)text(h,36,476,L"Cross: four 6x6 corners off (prototype)",13,muted);
  }else{
@@ -379,6 +483,9 @@ void drawGame(HDC h){
   text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);text(h,36,285,L"Score: "+std::to_wstring(score[0])+L" - "+std::to_wstring(score[1]),16,muted);text(h,36,345,L"Drag backwards",15,muted);text(h,36,370,L"and release to shoot.",15,muted);text(h,36,425,L"Shots: "+std::to_wstring(moves),16,muted);
  }
  if(game==CHECKERS&&checkWinner>=0)text(h,36,555,L"PLAYER "+std::to_wstring(checkWinner+1)+L" WINS!",20,RGB(255,218,120),true);
+ if(game==CHESS&&chessWinner>=0)text(h,36,555,L"CHECKMATE - PLAYER "+std::to_wstring(chessWinner+1)+L" WINS!",18,RGB(255,218,120),true);
+ if(game==CHESS&&chessDraw)text(h,36,555,L"STALEMATE - DRAW",18,RGB(255,218,120),true);
+ if(game==CHESS&&chessWinner<0&&!chessDraw&&kingInCheck(turn))text(h,36,555,L"CHECK!",18,RGB(255,120,120),true);
  text(h,36,620,L"R = restart     ESC = game room     M = music on/off     Click / drag",14,muted);
 }
 void paint(){PAINTSTRUCT ps;HDC h=BeginPaint(hwndMain,&ps);RECT rc;GetClientRect(hwndMain,&rc);pixelBackdrop(h,rc.right,rc.bottom);if(game==MENU)drawMenu(h);else drawGame(h);EndPaint(hwndMain,&ps);}
@@ -398,6 +505,14 @@ void mouseDown(int x,int y){
    if(sr==r&&sc==c&&!checkChain)selected=-1;
    else if(applyCheckMove(sr,sc,r,c)){if(!checkChain)runCheckersAI();}
   }
+  InvalidateRect(hwndMain,nullptr,TRUE);return;
+ }
+ if(game==CHESS&&playerCount<=2){
+  if(chessWinner>=0||chessDraw)return;
+  int c=(x-boardX)/cellSize,r=(y-boardY)/cellSize;
+  if(c<0||c>=8||r<0||r>=8)return;
+  if(selected<0){if(board[r][c]&&chessOwner(board[r][c])==turn){auto v=legalChessMoves(turn);bool can=std::any_of(v.begin(),v.end(),[&](const ChessMove&m){return m.fr==r&&m.fc==c;});if(can)selected=r*8+c;}}
+  else{int sr=selected/8,sc=selected%8;if(sr==r&&sc==c)selected=-1;else if(applyChessMove(sr,sc,r,c))chessAI();}
   InvalidateRect(hwndMain,nullptr,TRUE);return;
  }
  if(game==CHECKERS||game==CHESS){
