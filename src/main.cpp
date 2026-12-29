@@ -1,5 +1,8 @@
 #define UNICODE
 #define _UNICODE
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0602
+#endif
 #include <windows.h>
 #include <windowsx.h>
 #include <mmsystem.h>
@@ -641,10 +644,29 @@ void mouseDown(int x,int y){
 }
 void mouseUp(int x,int y){if(dragging){dragging=false;ReleaseCapture();int dx=dragStart.x-x,dy=dragStart.y-y;for(int i=0;i<ballCount;i++){balls[i].x+=dx/5+(rand()%9-4);balls[i].y+=dy/5+(rand()%9-4);}score[turn]++;moves++;turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);}}
 LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
- switch(m){case WM_PAINT:paint();return 0;case WM_TIMER:animationFrame++;InvalidateRect(w,nullptr,FALSE);return 0;case WM_LBUTTONDOWN:mouseDown(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;case WM_MOUSEMOVE:if(dragging){dragNow={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};InvalidateRect(w,nullptr,FALSE);}return 0;case WM_LBUTTONUP:mouseUp(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;case WM_KEYDOWN:if(wp==VK_ESCAPE){game=MENU;startMusic(MENU);InvalidateRect(w,nullptr,TRUE);}else if(wp=='R'&&game!=MENU)resetGame(game);else if(wp=='M'){musicEnabled=!musicEnabled;if(musicEnabled)startMusic(game);else stopMusic();InvalidateRect(w,nullptr,FALSE);}return 0;case WM_DESTROY:stopMusic();KillTimer(w,1);PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);
+ switch(m){
+ case WM_PAINT:paint();return 0;
+ case WM_TIMER:animationFrame++;InvalidateRect(w,nullptr,FALSE);return 0;
+ case WM_POINTERDOWN:case WM_POINTERUPDATE:case WM_POINTERUP:{
+  POINTER_INFO pi{};
+  if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&pi)){
+   POINT pt=pi.ptPixelLocation;ScreenToClient(w,&pt);
+   if(m==WM_POINTERDOWN){SetPointerCapture(w,GET_POINTERID_WPARAM(wp));mouseDown(pt.x,pt.y);}
+   else if(m==WM_POINTERUPDATE){if(dragging){dragNow=pt;InvalidateRect(w,nullptr,FALSE);}}
+   else{mouseUp(pt.x,pt.y);ReleasePointerCapture(GET_POINTERID_WPARAM(wp));}
+  }
+  return 0;
+ }
+ case WM_LBUTTONDOWN:mouseDown(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;
+ case WM_MOUSEMOVE:if(dragging){dragNow={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};InvalidateRect(w,nullptr,FALSE);}return 0;
+ case WM_LBUTTONUP:mouseUp(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;
+ case WM_KEYDOWN:if(wp==VK_ESCAPE){game=MENU;startMusic(MENU);InvalidateRect(w,nullptr,TRUE);}else if(wp=='R'&&game!=MENU)resetGame(game);else if(wp=='M'){musicEnabled=!musicEnabled;if(musicEnabled)startMusic(game);else stopMusic();InvalidateRect(w,nullptr,FALSE);}return 0;
+ case WM_DESTROY:stopMusic();KillTimer(w,1);PostQuitMessage(0);return 0;
+ }
+ return DefWindowProcW(w,m,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
- srand((unsigned)time(nullptr));WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
+ srand((unsigned)time(nullptr));EnableMouseInPointer(TRUE);WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
  hwndMain=CreateWindowExW(0,wc.lpszClassName,L"BOARDVERSE - 2D Board Game Collection",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1020,750,nullptr,nullptr,inst,nullptr);
  if(!hwndMain)return 1;SetTimer(hwndMain,1,180,nullptr);startMusic(MENU);ShowWindow(hwndMain,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
