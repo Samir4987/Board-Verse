@@ -32,6 +32,55 @@ void text(HDC h,int x,int y,const std::wstring&s,int size=20,COLORREF c=ink,bool
 void circle(HDC h,int x,int y,int r,COLORREF c){HBRUSH b=CreateSolidBrush(c);HPEN p=CreatePen(PS_SOLID,1,c);auto ob=SelectObject(h,b);auto op=SelectObject(h,p);Ellipse(h,x-r,y-r,x+r,y+r);SelectObject(h,ob);SelectObject(h,op);DeleteObject(b);DeleteObject(p);}
 void line(HDC h,int x1,int y1,int x2,int y2,COLORREF c,int width=2){HPEN p=CreatePen(PS_SOLID,width,c);auto o=SelectObject(h,p);MoveToEx(h,x1,y1,nullptr);LineTo(h,x2,y2);SelectObject(h,o);DeleteObject(p);}
 
+void pixelFrame(HDC h,int x,int y,int w,int he,COLORREF outer,COLORREF light,COLORREF dark){
+ fill(h,x,y,w,he,outer);fill(h,x+3,y+3,w-6,3,light);fill(h,x+3,y+3,3,he-6,light);
+ fill(h,x+3,y+he-6,w-6,3,dark);fill(h,x+w-6,y+3,3,he-6,dark);
+}
+void pixelPanel(HDC h,int x,int y,int w,int he){
+ pixelFrame(h,x,y,w,he,RGB(49,68,91),RGB(112,139,158),RGB(17,27,43));
+ fill(h,x+5,y+5,w-10,he-10,RGB(27,43,62));
+}
+void pixelBackdrop(HDC h,int w,int he){
+ fill(h,0,0,w,he,RGB(18,29,48));
+ for(int y=0;y<he;y+=32)for(int x=((y/32)&1)?16:0;x<w;x+=32){
+  fill(h,x,y,15,2,RGB(24,39,60));fill(h,x,y,2,15,RGB(24,39,60));
+ }
+ fill(h,0,0,w,7,RGB(34,55,77));fill(h,0,he-8,w,8,RGB(11,19,33));
+}
+void pixelTitle(HDC h,int x,int y,const std::wstring&s,int size,COLORREF c){
+ text(h,x+2,y+3,s,size,RGB(8,15,25),true);text(h,x,y,s,size,c,true);
+}
+void drawChessSprite(HDC h,int cx,int cy,int cell,int type,COLORREF co,bool dark){
+ int u=std::max(2,cell/10),base=cy+cell/2+u*2;
+ COLORREF edge=dark?RGB(7,13,22):RGB(35,43,51);
+ fill(h,cx-u*4,base-u*2,u*8,u*3,edge);
+ fill(h,cx-u*3,base-u*3,u*6,u*2,co);
+ fill(h,cx-u*2,base-u*5,u*4,u*2,co);
+ if(type==1){fill(h,cx-u,base-u*8,u*2,u*3,co);fill(h,cx-u*2,base-u*9,u*4,u*2,co);}
+ else if(type==2){fill(h,cx-u*2,base-u*7,u*4,u*4,co);fill(h,cx-u*3,base-u*5,u*6,u*2,co);}
+ else if(type==3){fill(h,cx-u*2,base-u*8,u*4,u*6,co);fill(h,cx-u*3,base-u*6,u*6,u*2,co);}
+ else if(type==4){fill(h,cx-u*2,base-u*8,u*4,u*6,co);fill(h,cx-u*4,base-u*5,u*8,u*2,co);}
+ else if(type==5){fill(h,cx-u*3,base-u*9,u*6,u*7,co);fill(h,cx-u*4,base-u*6,u*8,u*2,co);fill(h,cx-u,base-u*11,u*2,u*2,RGB(246,218,120));}
+ else {fill(h,cx-u*2,base-u*9,u*4,u*7,co);fill(h,cx-u*3,base-u*7,u*6,u*2,co);fill(h,cx-u,base-u*11,u*2,u*2,RGB(246,218,120));}
+ fill(h,cx-u*2,base-u*2,u*2,u,RGB(255,255,255));
+}
+void drawCheckSprite(HDC h,int cx,int cy,int cell,COLORREF co,bool king){
+ int r=std::max(4,cell/2-3),y=cy+cell/2;
+ circle(h,cx+1,y+2,r,RGB(10,17,27));circle(h,cx,y,r,RGB(28,35,46));
+ circle(h,cx,y-2,std::max(3,r-2),co);fill(h,cx-r/2,y-r/2,std::max(2,r),2,RGB(255,255,255));
+ if(king){fill(h,cx-r/2,y-2,r,3,RGB(248,218,119));fill(h,cx-r/2,y-7,3,6,RGB(248,218,119));fill(h,cx+r/2-3,y-7,3,6,RGB(248,218,119));}
+}
+void miniGameIcon(HDC h,int x,int y,int kind){
+ COLORREF a[]={RGB(228,89,92),RGB(86,183,132),RGB(68,145,205),RGB(224,184,91),RGB(192,205,218),RGB(239,226,184),RGB(66,71,83)};
+ fill(h,x,y,58,58,RGB(17,27,43));outline(h,x,y,58,58,RGB(115,145,164),2);
+ if(kind==0){fill(h,x+8,y+8,42,42,RGB(231,224,201));for(int i=0;i<4;i++)circle(h,x+17+(i%2)*23,y+17+(i/2)*23,6,a[i]);}
+ else if(kind==1){for(int r=0;r<4;r++)for(int c=0;c<4;c++)fill(h,x+7+c*11,y+7+r*11,10,10,((r+c)&1)?RGB(53,124,91):RGB(83,159,111));line(h,x+12,y+44,x+43,y+13,RGB(240,205,105),3);}
+ else if(kind==2){fill(h,x+5,y+10,48,38,RGB(27,116,82));outline(h,x+5,y+10,48,38,RGB(218,183,119),3);circle(h,x+29,y+29,7,RGB(238,231,209));}
+ else if(kind==3){circle(h,x+29,y+29,20,RGB(210,177,119));circle(h,x+29,y+29,13,RGB(35,39,48));circle(h,x+29,y+29,6,RGB(238,231,209));}
+ else if(kind==4||kind==5){for(int r=0;r<4;r++)for(int c=0;c<4;c++)fill(h,x+7+c*11,y+7+r*11,10,10,((r+c)&1)?RGB(104,125,142):RGB(215,205,176));circle(h,x+29,y+29,7,a[kind]);}
+ else{circle(h,x+29,y+29,18,RGB(42,48,60));circle(h,x+29,y+29,11,RGB(225,193,126));}
+}
+
 bool activeCell(int r,int c){
  if(r<0||c<0||r>=24||c>=24)return false;
  if(playerCount==3){
@@ -114,12 +163,22 @@ void aiTurn(){
  }else{int dx=rand()%121-60,dy=rand()%121-60;for(int i=0;i<ballCount;i++){balls[i].x+=dx/3+(rand()%7-3);balls[i].y+=dy/3+(rand()%7-3);}score[1]++;moves++;turn=0;}
  InvalidateRect(hwndMain,nullptr,TRUE);
 }
-void header(HDC h,const wchar_t* title){text(h,34,24,L"BOARDVERSE",17,accent,true);text(h,34,62,title,32,ink,true);text(h,34,111,L"LOCAL PLAY  •  PASS THE DEVICE  •  OFFLINE",12,muted,true);fill(h,30,143,940,1,RGB(57,70,91));}
+void header(HDC h,const wchar_t* title){pixelFrame(h,24,16,952,126,RGB(37,55,77),RGB(112,143,163),RGB(9,17,29));pixelTitle(h,43,27,L"BOARDVERSE",17,RGB(117,231,197));pixelTitle(h,43,60,title,30,RGB(247,231,187));text(h,45,108,L"LOCAL PLAY  •  PASS THE DEVICE  •  OFFLINE",12,RGB(164,193,211),true);fill(h,650,30,290,4,RGB(71,102,125));fill(h,650,39,230,3,RGB(42,75,100));}
 void drawMenu(HDC h){
- header(h,L"Choose your game");text(h,36,165,L"Seven classics. One little game room.",17,muted);
- fill(h,650,153,320,42,panel);outline(h,650,153,320,42,accent);text(h,664,164,playerCount==1?L"PLAYERS: 1 + AI":L"PLAYERS: "+std::to_wstring(playerCount),15,accent,true);
- for(int i=0;i<7;i++){int col=i%3,row=i/3,x=36+col*310,y=215+row*145;fill(h,x,y,282,116,panel);outline(h,x,y,282,116,RGB(57,75,98));text(h,x+18,y+18,std::to_wstring(i+1)+L"  /  07",12,accent,true);text(h,x+18,y+47,gameNames[i],23,ink,true);text(h,x+18,y+83,L"Click to start",13,muted);}
- text(h,38,665,L"BOARDVERSE  •  Prototype build  •  Click a game to play",13,muted);
+ header(h,L"Choose your game");
+ pixelTitle(h,38,164,L"Seven classics. One little game room.",18,RGB(195,218,225));
+ pixelPanel(h,650,153,320,42);pixelTitle(h,666,163,playerCount==1?L"PLAYERS: 1 + AI":L"PLAYERS: "+std::to_wstring(playerCount),15,RGB(117,231,197));
+ for(int i=0;i<7;i++){
+  int col=i%3,row=i/3,x=36+col*310,y=215+row*145;
+  pixelPanel(h,x,y,282,116);
+  miniGameIcon(h,x+13,y+28,i);
+  pixelTitle(h,x+84,y+20,std::to_wstring(i+1)+L" / 07",12,RGB(117,231,197));
+  pixelTitle(h,x+84,y+43,gameNames[i],21,RGB(247,231,187));
+  text(h,x+84,y+79,L"PRESS TO PLAY  >",11,RGB(163,191,207),true);
+  fill(h,x+84,y+101,174,2,RGB(64,91,115));
+ }
+ pixelFrame(h,35,665,930,28,RGB(35,52,72),RGB(92,119,139),RGB(13,22,36));
+ text(h,48,672,L"BOARDVERSE  •  GBA-INSPIRED PIXEL ART  •  BUILD PREVIEW",12,RGB(166,194,208),true);
 }
 void drawGame(HDC h){
  const wchar_t* title=gameNames[(int)game-1];header(h,title);
@@ -132,19 +191,18 @@ void drawGame(HDC h){
   int n=boardSize,cs=cellSize,x=boardX,y=boardY;
   for(int r=0;r<n;r++)for(int c=0;c<n;c++){
    if(!activeCell(r,c))continue;
-   COLORREF sq=((r+c)&1)?RGB(72,91,112):RGB(190,184,161);
-   fill(h,x+c*cs,y+r*cs,cs,cs,sq);
-   if(selected==r*n+c)outline(h,x+c*cs,y+r*cs,cs,cs,RGB(255,220,90),3);
+   int sx=x+c*cs,sy=y+r*cs;
+   COLORREF sq=((r+c)&1)?RGB(75,103,125):RGB(202,190,157);
+   fill(h,sx,sy,cs,cs,sq);
+   if(cs>25){fill(h,sx+2,sy+2,cs-4,2,((r+c)&1)?RGB(99,130,148):RGB(225,214,183));}
+   outline(h,sx,sy,cs,cs,RGB(37,52,68),1);
+   if(selected==r*n+c){fill(h,sx+2,sy+2,cs-4,cs-4,RGB(222,184,77));outline(h,sx+1,sy+1,cs-2,cs-2,RGB(255,238,156),2);}
    int v=board[r][c];if(v){
     int owner=game==CHESS?(v-1)/6:(v-1)/2;
     int type=game==CHESS?(v-1)%6+1:(v-1)%2+1;
-    COLORREF co=playerColors[owner%4];int radius=std::max(5,cs/2-2);
-    circle(h,x+c*cs+cs/2,y+r*cs+cs/2,radius,co);
-    outline(h,x+c*cs+2,y+r*cs+2,cs-4,cs-4,RGB(17,22,35),1);
-    std::wstring label;
-    if(game==CHESS){const wchar_t* glyph=L" PRNBQK";label=glyph[type];}
-    else if(type==2)label=L"K";
-    if(!label.empty())text(h,x+c*cs+cs/2-6,y+r*cs+cs/2-9,label,cs>30?22:12,(owner%4==1)?ink:RGB(30,35,45),true);
+    COLORREF co=playerColors[owner%4];int cx=sx+cs/2,cy=sy+cs/2;
+    if(game==CHESS)drawChessSprite(h,cx,cy,cs,type,co,owner%4==1);
+    else drawCheckSprite(h,cx,cy,cs,co,type==2);
    }
   }
   text(h,36,245,L"Turn: Player "+std::to_wstring(turn+1),18,accent,true);
@@ -164,7 +222,7 @@ void drawGame(HDC h){
  }
  text(h,36,620,L"R = restart     ESC = game room     Click / drag to play",14,muted);
 }
-void paint(){PAINTSTRUCT ps;HDC h=BeginPaint(hwndMain,&ps);RECT rc;GetClientRect(hwndMain,&rc);fill(h,0,0,rc.right,rc.bottom,bg);if(game==MENU)drawMenu(h);else drawGame(h);EndPaint(hwndMain,&ps);}
+void paint(){PAINTSTRUCT ps;HDC h=BeginPaint(hwndMain,&ps);RECT rc;GetClientRect(hwndMain,&rc);pixelBackdrop(h,rc.right,rc.bottom);if(game==MENU)drawMenu(h);else drawGame(h);EndPaint(hwndMain,&ps);}
 void mouseDown(int x,int y){
  if(game==MENU){
   if(x>=650&&x<=970&&y>=153&&y<=195){playerCount++;if(playerCount>4)playerCount=1;aiEnabled=(playerCount==1);InvalidateRect(hwndMain,nullptr,TRUE);return;}
