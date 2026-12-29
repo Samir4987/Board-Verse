@@ -2,6 +2,7 @@
 #define _UNICODE
 #include <windows.h>
 #include <windowsx.h>
+#include <mmsystem.h>
 #include <string>
 #include <vector>
 #include <cmath>
@@ -22,6 +23,58 @@ static bool dragging=false;
 static bool aiEnabled=true;
 static POINT dragStart{},dragNow{};
 static HWND hwndMain=nullptr;
+
+static std::vector<unsigned char> musicWav;
+static bool musicEnabled=true;
+static Game musicGame=MENU;
+static void wavU16(std::vector<unsigned char>&v,unsigned int n){v.push_back(n&255);v.push_back((n>>8)&255);}
+static void wavU32(std::vector<unsigned char>&v,unsigned int n){v.push_back(n&255);v.push_back((n>>8)&255);v.push_back((n>>16)&255);v.push_back((n>>24)&255);}
+void stopMusic(){PlaySoundW(nullptr,nullptr,0);musicWav.clear();}
+void startMusic(Game which){
+ musicGame=which;PlaySoundW(nullptr,nullptr,0);if(!musicEnabled)return;
+ static const int melody[8][16]={
+  {0,3,5,7,5,3,2,3,0,3,5,9,7,5,3,2},
+  {0,2,4,7,4,2,0,2,4,7,9,7,4,2,0,2},
+  {4,5,7,9,7,5,4,2,4,5,7,12,9,7,5,4},
+  {0,4,7,9,7,4,2,4,0,4,7,12,9,7,4,2},
+  {0,2,5,7,9,7,5,2,0,2,5,9,7,5,2,0},
+  {7,9,12,9,7,5,4,5,7,12,14,12,9,7,5,4},
+  {0,3,7,10,7,3,5,7,0,3,7,12,10,7,5,3},
+  {0,2,4,5,7,5,4,2,0,4,7,9,7,5,2,0}
+ };
+ static const int roots[8]={64,60,57,62,65,59,67,55};
+ static const int scale[10]={0,2,4,7,9,12,14,16,19,21};
+ const int id=(int)which,rate=22050,framesPerStep=rate/5,totalFrames=framesPerStep*16;
+ std::vector<short> pcm;pcm.reserve(totalFrames);
+ double phase=0,bassPhase=0;
+ for(int step=0;step<16;step++){
+  int note=melody[id][step];
+  double freq=440.0*pow(2.0,(roots[id]+scale[note%10]-69)/12.0);
+  double bass=440.0*pow(2.0,(roots[id]-24-69)/12.0);
+  for(int n=0;n<framesPerStep;n++){
+   double t=(double)n/framesPerStep;
+   double env=std::min(1.0,t*12.0)*std::min(1.0,(1.0-t)*9.0);
+   phase+=freq/rate;if(phase>=1.0)phase-=1.0;
+   double lead=(phase<0.28?1.0:-0.42)*env;
+   bassPhase+=bass/rate;if(bassPhase>=1.0)bassPhase-=1.0;
+   double low=(bassPhase<0.5?1.0:-1.0)*0.20;
+   double tick=0;
+   if(step%4==0&&n<rate/90){unsigned int z=(unsigned int)(n*1664525u+step*1013904223u);tick=((z>>24)&1)?0.08:-0.08;}
+   double sample=(lead*0.20+low+tick)*7800.0;
+   if(sample>15000)sample=15000;if(sample< -15000)sample=-15000;
+   pcm.push_back((short)sample);
+  }
+ }
+ musicWav.clear();musicWav.reserve(44+pcm.size()*2);
+ musicWav.insert(musicWav.end(),{'R','I','F','F'});wavU32(musicWav,36+(unsigned int)pcm.size()*2);
+ musicWav.insert(musicWav.end(),{'W','A','V','E','f','m','t',' '});
+ wavU32(musicWav,16);wavU16(musicWav,1);wavU16(musicWav,1);wavU32(musicWav,rate);
+ wavU32(musicWav,rate*2);wavU16(musicWav,2);wavU16(musicWav,16);
+ musicWav.insert(musicWav.end(),{'d','a','t','a'});wavU32(musicWav,(unsigned int)pcm.size()*2);
+ for(short v:pcm)wavU16(musicWav,(unsigned short)v);
+ PlaySoundW(reinterpret_cast<LPCWSTR>(musicWav.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_LOOP);
+}
+
 static const wchar_t* gameNames[]={L"Ludo",L"Snake & Ladder",L"Pool",L"Carrom",L"Checkers",L"Chess",L"Disc Pool"};
 static COLORREF bg=RGB(17,22,35),panel=RGB(29,38,57),ink=RGB(239,243,250),muted=RGB(159,174,196),accent=RGB(74,190,164);
 static COLORREF playerColors[4]={RGB(235,230,215),RGB(42,48,62),RGB(214,95,85),RGB(80,155,220)};
@@ -167,7 +220,7 @@ void setupLargeBoard(){
  }
 }
 void resetGame(Game g){
- game=g;turn=0;dice=1;selected=-1;moves=0;
+ game=g;startMusic(g);turn=0;dice=1;selected=-1;moves=0;
  for(int &v:score)v=0;for(int &v:token)v=0;
  for(auto &row:board)for(int &v:row)v=0;
  boardSize=(g==CHECKERS||g==CHESS)?((playerCount>=3)?24:8):8;
@@ -212,7 +265,7 @@ void drawMenu(HDC h){
   fill(h,x+84,y+101,174,2,RGB(64,91,115));
  }
  pixelFrame(h,35,665,930,28,RGB(35,52,72),RGB(92,119,139),RGB(13,22,36));
- text(h,48,672,L"BOARDVERSE  •  GBA-INSPIRED PIXEL ART  •  BUILD PREVIEW",12,RGB(166,194,208),true);
+ text(h,48,672,L"BOARDVERSE  •  ORIGINAL CHIPTUNE  •  M: MUSIC ON/OFF",12,RGB(166,194,208),true);
 }
 void drawGame(HDC h){
  const wchar_t* title=gameNames[(int)game-1];header(h,title);
@@ -254,7 +307,7 @@ void drawGame(HDC h){
   if(dragging){line(h,dragStart.x,dragStart.y,dragNow.x,dragNow.y,RGB(255,239,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
   text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);text(h,36,285,L"Score: "+std::to_wstring(score[0])+L" - "+std::to_wstring(score[1]),16,muted);text(h,36,345,L"Drag backwards",15,muted);text(h,36,370,L"and release to shoot.",15,muted);text(h,36,425,L"Shots: "+std::to_wstring(moves),16,muted);
  }
- text(h,36,620,L"R = restart     ESC = game room     Click / drag to play",14,muted);
+ text(h,36,620,L"R = restart     ESC = game room     M = music on/off     Click / drag",14,muted);
 }
 void paint(){PAINTSTRUCT ps;HDC h=BeginPaint(hwndMain,&ps);RECT rc;GetClientRect(hwndMain,&rc);pixelBackdrop(h,rc.right,rc.bottom);if(game==MENU)drawMenu(h);else drawGame(h);EndPaint(hwndMain,&ps);}
 void mouseDown(int x,int y){
@@ -274,10 +327,10 @@ void mouseDown(int x,int y){
 }
 void mouseUp(int x,int y){if(dragging){dragging=false;ReleaseCapture();int dx=dragStart.x-x,dy=dragStart.y-y;for(int i=0;i<ballCount;i++){balls[i].x+=dx/5+(rand()%9-4);balls[i].y+=dy/5+(rand()%9-4);}score[turn]++;moves++;turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);}}
 LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
- switch(m){case WM_PAINT:paint();return 0;case WM_TIMER:animationFrame++;InvalidateRect(w,nullptr,FALSE);return 0;case WM_LBUTTONDOWN:mouseDown(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;case WM_MOUSEMOVE:if(dragging){dragNow={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};InvalidateRect(w,nullptr,FALSE);}return 0;case WM_LBUTTONUP:mouseUp(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;case WM_KEYDOWN:if(wp==VK_ESCAPE){game=MENU;InvalidateRect(w,nullptr,TRUE);}else if(wp=='R'&&game!=MENU)resetGame(game);return 0;case WM_DESTROY:PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);
+ switch(m){case WM_PAINT:paint();return 0;case WM_TIMER:animationFrame++;InvalidateRect(w,nullptr,FALSE);return 0;case WM_LBUTTONDOWN:mouseDown(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;case WM_MOUSEMOVE:if(dragging){dragNow={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};InvalidateRect(w,nullptr,FALSE);}return 0;case WM_LBUTTONUP:mouseUp(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;case WM_KEYDOWN:if(wp==VK_ESCAPE){game=MENU;startMusic(MENU);InvalidateRect(w,nullptr,TRUE);}else if(wp=='R'&&game!=MENU)resetGame(game);else if(wp=='M'){musicEnabled=!musicEnabled;if(musicEnabled)startMusic(game);else stopMusic();InvalidateRect(w,nullptr,FALSE);}return 0;case WM_DESTROY:stopMusic();KillTimer(w,1);PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
  srand((unsigned)time(nullptr));WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
  hwndMain=CreateWindowExW(0,wc.lpszClassName,L"BOARDVERSE - 2D Board Game Collection",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1020,750,nullptr,nullptr,inst,nullptr);
- if(!hwndMain)return 1;SetTimer(hwndMain,1,180,nullptr);ShowWindow(hwndMain,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
+ if(!hwndMain)return 1;SetTimer(hwndMain,1,180,nullptr);startMusic(MENU);ShowWindow(hwndMain,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
