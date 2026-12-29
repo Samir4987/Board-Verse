@@ -23,7 +23,7 @@ jobs:
       - name: Build standalone Windows executable
         run: |
           i686-w64-mingw32-g++ --version
-          i686-w64-mingw32-g++ -std=c++17 -O2 -static -static-libgcc -static-libstdc++ -mwindows src/main.cpp -lgdi32 -luser32 -o BOARDVERSE.exe
+          i686-w64-mingw32-g++ -std=c++17 -O2 -static -static-libgcc -static-libstdc++ -mwindows -municode src/main.cpp -lgdi32 -luser32 -o BOARDVERSE.exe
           file BOARDVERSE.exe
 
       - name: Upload BOARDVERSE.exe
