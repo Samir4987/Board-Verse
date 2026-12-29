@@ -22,13 +22,13 @@ static int boardSize=8,cellSize=62,boardX=290,boardY=200;
 static int token[4]={0,0,0,0};
 static POINT balls[16]; // Legacy fallback storage; not used by Carrom or Pool.
 static POINT carromCoins[19]{};
-static POINT poolBalls[16]{};
+static POINT poolBalls[17]{};
 static int ballCount=0;
 static bool dragging=false;
 static bool aiEnabled=true;
-static double poolVX[16]={},poolVY[16]={};
-static bool poolPocketed[16]={},poolShotPocketed[16]={};
-static int poolGroup[2]={0,0},poolWinner=-1,poolFirstHit=-1;
+static double poolVX[17]={},poolVY[17]={};
+static bool poolPocketed[17]={},poolShotPocketed[17]={};
+static int poolGroup[4]={0,0,0,0},poolWinner=-1,poolFirstHit=-1;
 static bool poolMoving=false,poolCueScratch=false,poolFoul=false;
 static const int poolX=250,poolY=220,poolW=500,poolH=300,poolR=10;
 static POINT discBalls[13]{};
@@ -404,22 +404,17 @@ void setupLargeBoard(){
  }
 }
 static int poolPlayerTotal(){return playerCount==1?2:playerCount;}
+static int poolObjectCount(){return playerCount==4?16:15;}
 static bool poolIsStripe(int i){return i>=9&&i<=15;}
-static bool poolIsOwn(int p,int i){
- if(i<1||i>15||i==8)return false;
- return poolGroup[p]==0||(poolGroup[p]==1?!poolIsStripe(i):poolIsStripe(i));
-}
+static int poolAssignedPlayer(int i){if(i<1||i>poolObjectCount())return -1;if(playerCount==3)return (i-1)/5;if(playerCount==4)return (i-1)/4;return -1;}
+static bool poolIsOwn(int p,int i){if(i<1||i>poolObjectCount())return false;if(playerCount>=3)return poolAssignedPlayer(i)==p;if(i==8)return false;return poolGroup[p]==0||(poolGroup[p]==1?!poolIsStripe(i):poolIsStripe(i));}
 static void poolReset(){
- ballCount=16;poolMoving=false;poolWinner=-1;poolFirstHit=-1;
- poolCueScratch=false;poolFoul=false;poolGroup[0]=poolGroup[1]=0;
- for(int i=0;i<16;i++){poolVX[i]=poolVY[i]=0;poolPocketed[i]=false;poolShotPocketed[i]=false;}
+ const int objectCount=poolObjectCount();poolMoving=false;poolWinner=-1;poolFirstHit=-1;poolCueScratch=false;poolFoul=false;
+ for(int p=0;p<4;p++)poolGroup[p]=0;
+ for(int i=0;i<17;i++){poolVX[i]=poolVY[i]=0;poolPocketed[i]=(i>objectCount);poolShotPocketed[i]=false;}
  poolBalls[0]={poolX+105,poolY+poolH/2};
- const int rack[15]={1,9,2,10,8,3,11,4,12,5,13,6,14,7,15};
- int k=0;
- for(int row=0;row<5;row++)for(int col=0;col<=row;col++){
-  int i=rack[k++];
-  poolBalls[i]={poolX+365+row*17,poolY+poolH/2+(col*2-row)*10};
- }
+ if(playerCount==4){int n=1;for(int row=0;row<4;row++)for(int col=0;col<4;col++){int i=n++;poolBalls[i]={poolX+350+col*17,poolY+poolH/2-26+row*17};}}
+ else{const int rack[15]={1,9,2,10,8,3,11,4,12,5,13,6,14,7,15};int k=0;for(int row=0;row<5;row++)for(int col=0;col<=row;col++){int i=rack[k++];poolBalls[i]={poolX+365+row*17,poolY+poolH/2+(col*2-row)*10};}}
 }
 static bool poolPocketAt(double x,double y){
  const double px[6]={poolX+17.0,poolX+poolW/2.0,poolX+poolW-17.0,poolX+17.0,poolX+poolW/2.0,poolX+poolW-17.0};
@@ -430,53 +425,47 @@ static bool poolPocketAt(double x,double y){
 static void poolStartAI(){
  if(playerCount!=1||turn!=1||poolWinner>=0||poolMoving)return;
  int target=-1;double best=1e12;
- for(int i=1;i<=15;i++)if(!poolPocketed[i]&&poolIsOwn(1,i)){
+ for(int i=1;i<=poolObjectCount();i++)if(!poolPocketed[i]&&poolIsOwn(1,i)){
   double d=hypot((double)poolBalls[i].x-poolBalls[0].x,(double)poolBalls[i].y-poolBalls[0].y);
   if(d<best){best=d;target=i;}
  }
- if(target<0)for(int i=1;i<=15;i++)if(!poolPocketed[i]&&i!=8){
+ if(target<0)for(int i=1;i<=poolObjectCount();i++)if(!poolPocketed[i]&&(playerCount>=3||i!=8)){
   double d=hypot((double)poolBalls[i].x-poolBalls[0].x,(double)poolBalls[i].y-poolBalls[0].y);
   if(d<best){best=d;target=i;}
  }
  if(target<0)return;
  double dx=poolBalls[target].x-poolBalls[0].x,dy=poolBalls[target].y-poolBalls[0].y,d=hypot(dx,dy);
  if(d<1)return;
- for(int i=0;i<16;i++)poolShotPocketed[i]=false;
+ for(int i=0;i<17;i++)poolShotPocketed[i]=false;
  poolFirstHit=-1;poolCueScratch=false;poolFoul=false;
  poolVX[0]=dx/d*8.0;poolVY[0]=dy/d*8.0;poolMoving=true;moves++;
 }
 static void poolFinishShot(){
- bool anyOwn=false,anyObject=false,eightPocketed=poolShotPocketed[8];
- int firstGroupBall=0;
- for(int i=1;i<=15;i++)if(poolShotPocketed[i]&&i!=8){
-  anyObject=true;
-  if(firstGroupBall==0)firstGroupBall=i;
+ if(playerCount>=3){
+  bool anyOwn=false,firstHitOwn=poolFirstHit>=0&&poolIsOwn(turn,poolFirstHit);
+  if(poolCueScratch){poolFoul=true;poolPocketed[0]=false;poolBalls[0]={poolX+105,poolY+poolH/2};poolVX[0]=poolVY[0]=0;}
+  if(!firstHitOwn)poolFoul=true;
+  for(int i=1;i<=poolObjectCount();i++)if(poolShotPocketed[i]&&poolIsOwn(turn,i))anyOwn=true;
+  bool cleared=true;for(int i=1;i<=poolObjectCount();i++)if(poolIsOwn(turn,i)&&!poolPocketed[i])cleared=false;
+  if(!poolFoul&&cleared)poolWinner=turn;
+  if(poolWinner<0&&(poolFoul||!anyOwn))turn=(turn+1)%poolPlayerTotal();
+ }else{
+  bool anyOwn=false,eightPocketed=poolShotPocketed[8];int firstGroupBall=0;
+  for(int i=1;i<=15;i++)if(poolShotPocketed[i]&&i!=8&&firstGroupBall==0)firstGroupBall=i;
+  if(poolGroup[0]==0&&poolGroup[1]==0&&firstGroupBall>0){poolGroup[turn]=(firstGroupBall<=7?1:2);poolGroup[1-turn]=(firstGroupBall<=7?2:1);}
+  if(poolCueScratch){poolFoul=true;poolPocketed[0]=false;poolBalls[0]={poolX+105,poolY+poolH/2};poolVX[0]=poolVY[0]=0;}
+  if(poolFirstHit<0)poolFoul=true;else if(poolFirstHit==8&&poolGroup[turn]!=0)poolFoul=true;else if(poolFirstHit!=8&&poolGroup[turn]!=0&&!poolIsOwn(turn,poolFirstHit))poolFoul=true;
+  for(int i=1;i<=15;i++)if(poolShotPocketed[i]&&i!=8&&poolIsOwn(turn,i))anyOwn=true;
+  if(eightPocketed){bool clear=poolGroup[turn]!=0;if(clear)for(int j=1;j<=15;j++)if(j!=8&&!poolPocketed[j]&&poolIsOwn(turn,j))clear=false;poolWinner=clear&&!poolFoul?turn:1-turn;}
+  if(poolWinner<0&&(poolFoul||!anyOwn))turn=(turn+1)%poolPlayerTotal();
  }
- if(poolGroup[0]==0&&poolGroup[1]==0&&firstGroupBall>0){
-  poolGroup[turn]=(firstGroupBall<=7?1:2);
-  poolGroup[1-turn]=(firstGroupBall<=7?2:1);
- }
- if(poolCueScratch){poolFoul=true;poolPocketed[0]=false;poolBalls[0]={poolX+105,poolY+poolH/2};poolVX[0]=poolVY[0]=0;}
- if(poolFirstHit<0)poolFoul=true;
- else if(poolFirstHit==8&&poolGroup[turn]!=0)poolFoul=true;
- else if(poolFirstHit!=8&&poolGroup[turn]!=0&&!poolIsOwn(turn,poolFirstHit))poolFoul=true;
- for(int i=1;i<=15;i++)if(poolShotPocketed[i]&&i!=8&&poolIsOwn(turn,i))anyOwn=true;
- if(eightPocketed){
-  bool clear=poolGroup[turn]!=0;
-  if(clear)for(int j=1;j<=15;j++)if(j!=8&&!poolPocketed[j]&&poolIsOwn(turn,j))clear=false;
-  poolWinner=clear&&!poolFoul?turn:1-turn;
- }
- if(poolWinner<0&&(poolFoul||!anyOwn))turn=(turn+1)%poolPlayerTotal();
- for(int i=0;i<16;i++)poolShotPocketed[i]=false;
- poolFirstHit=-1;poolCueScratch=false;poolFoul=false;
- InvalidateRect(hwndMain,nullptr,TRUE);
- if(poolWinner<0)poolStartAI();
+ for(int i=0;i<17;i++)poolShotPocketed[i]=false;poolFirstHit=-1;poolCueScratch=false;poolFoul=false;InvalidateRect(hwndMain,nullptr,TRUE);if(poolWinner<0)poolStartAI();
 }
 static void poolStep(){
  if(!poolMoving)return;
  bool moving=false;
  const double left=poolX+27,right=poolX+poolW-27,top=poolY+27,bottom=poolY+poolH-27;
- for(int i=0;i<16;i++)if(!poolPocketed[i]){
+ for(int i=0;i<=poolObjectCount();i++)if(!poolPocketed[i]){
   poolBalls[i].x+=(LONG)poolVX[i];poolBalls[i].y+=(LONG)poolVY[i];
   if(poolPocketAt(poolBalls[i].x,poolBalls[i].y)){
    poolPocketed[i]=true;poolShotPocketed[i]=true;poolVX[i]=poolVY[i]=0;
@@ -491,7 +480,7 @@ static void poolStep(){
   if(fabs(poolVX[i])+fabs(poolVY[i])>0.10)moving=true;
   else poolVX[i]=poolVY[i]=0;
  }
- for(int i=0;i<16;i++)if(!poolPocketed[i])for(int j=i+1;j<16;j++)if(!poolPocketed[j]){
+ for(int i=0;i<=poolObjectCount();i++)if(!poolPocketed[i])for(int j=i+1;j<=poolObjectCount();j++)if(!poolPocketed[j]){
   double dx=poolBalls[j].x-poolBalls[i].x,dy=poolBalls[j].y-poolBalls[i].y,d=hypot(dx,dy);
   if(d>0&&d<poolR*2){
    double nx=dx/d,ny=dy/d;
@@ -508,7 +497,7 @@ static void poolStep(){
  }
  if(!moving){
   poolMoving=false;
-  for(int i=0;i<16;i++)if(!poolPocketed[i]&&(fabs(poolVX[i])+fabs(poolVY[i])>0.10))poolMoving=true;
+  for(int i=0;i<=poolObjectCount();i++)if(!poolPocketed[i]&&(fabs(poolVX[i])+fabs(poolVY[i])>0.10))poolMoving=true;
   if(!poolMoving)poolFinishShot();
  }
  InvalidateRect(hwndMain,nullptr,FALSE);
@@ -1005,16 +994,21 @@ void drawGame(HDC h){
    for(int i=0;i<6;i++){circle(h,px[i],py[i],17,RGB(8,12,14));circle(h,px[i],py[i],12,RGB(3,7,9));}
    line(h,x+105,y+28,x+105,y+hh-28,RGB(223,208,166),1);
    circle(h,x+105,y+hh/2,3,RGB(223,208,166));
-   for(int i=1;i<=15;i++)if(!poolPocketed[i])drawPoolBall(h,poolBalls[i].x,poolBalls[i].y,10,i);
+   for(int i=1;i<=poolObjectCount();i++)if(!poolPocketed[i])drawPoolBall(h,poolBalls[i].x,poolBalls[i].y,10,i);
    if(!poolPocketed[0]){circle(h,poolBalls[0].x+2,poolBalls[0].y+3,11,RGB(8,16,24));circle(h,poolBalls[0].x,poolBalls[0].y,10,RGB(244,242,228));circle(h,poolBalls[0].x-3,poolBalls[0].y-3,3,RGB(255,255,255));}
    if(dragging){line(h,poolBalls[0].x,poolBalls[0].y,dragNow.x,dragNow.y,RGB(255,239,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
    text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);
-   text(h,36,285,L"P1: "+std::wstring(poolGroup[0]==0?L"Open":poolGroup[0]==1?L"Solids":L"Stripes"),15,RGB(244,231,204),true);
-   text(h,36,312,L"P2: "+std::wstring(poolGroup[1]==0?L"Open":poolGroup[1]==1?L"Solids":L"Stripes"),15,RGB(190,207,225),true);
-   text(h,36,355,L"Pull back from",14,muted);text(h,36,378,L"the cue ball, then",14,muted);text(h,36,401,L"release to shoot.",14,muted);
+    if(playerCount>=3){
+     for(int p=0;p<playerCount;p++){int remaining=0;for(int i=1;i<=poolObjectCount();i++)if(poolIsOwn(p,i)&&!poolPocketed[i])remaining++;text(h,36,278+p*27,L"P"+std::to_wstring(p+1)+L": "+std::to_wstring(remaining)+L" balls left",14,playerColors[p],true);}
+     text(h,36,390,L"Pocket your colour group",13,muted);
+    }else{
+     text(h,36,285,L"P1: "+std::wstring(poolGroup[0]==0?L"Open":poolGroup[0]==1?L"Solids":L"Stripes"),15,RGB(244,231,204),true);
+     text(h,36,312,L"P2: "+std::wstring(poolGroup[1]==0?L"Open":poolGroup[1]==1?L"Solids":L"Stripes"),15,RGB(190,207,225),true);
+    }
+    text(h,36,355,L"Pull back from",14,muted);text(h,36,378,L"the cue ball, then",14,muted);text(h,36,401,L"release to shoot.",14,muted);
    text(h,36,445,L"Drag length = power",13,muted);text(h,36,478,L"Shots: "+std::to_wstring(moves),14,muted);
    if(poolFoul)text(h,36,515,L"FOUL - cue ball scratch",13,RGB(255,135,125),true);
-   if(poolWinner>=0)pixelTitle(h,36,555,poolWinner==turn?L"PLAYER 1 WINS!":L"PLAYER 2 WINS!",18,RGB(255,218,120));
+   if(poolWinner>=0)pixelTitle(h,36,555,L"PLAYER "+std::to_wstring(poolWinner+1)+L" WINS!",18,RGB(255,218,120));
   }
  }
  if(game==CHECKERS&&checkWinner>=0)text(h,36,555,L"PLAYER "+std::to_wstring(checkWinner+1)+L" WINS!",20,RGB(255,218,120),true);
