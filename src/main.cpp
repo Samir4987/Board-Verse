@@ -95,14 +95,15 @@ static void carromRespotQueen(){
  }
 }
 static void carromFinishShot(){
+ bool queenCovered=false;
  if(carromQueenState==1&&carromLastTeam==carromTeamOfPlayer(turn)){
-  if(carromOwnPocketed)carromQueenState=2;
+  if(carromOwnPocketed){carromQueenState=2;queenCovered=true;}
   else carromRespotQueen();
  }
  int left[2]={0,0};
  for(int i=0;i<18;i++)if(!carromPocketed[i])left[i<9?0:1]++;
  if(left[0]==0||left[1]==0)carromWinner=left[0]==0?0:1;
- bool keep=carromOwnPocketed||carromQueenState==2;
+ bool keep=carromOwnPocketed||queenCovered;
  if(!keep&&carromWinner<0)turn=(turn+1)%((playerCount==1)?2:playerCount);
  carromPlaceStriker();
  InvalidateRect(hwndMain,nullptr,TRUE);
@@ -155,7 +156,7 @@ static void carromStep(){
  }
  if(!moving){
   carromMoving=false;
-  if(carromStriker.x<0){carromStriker={carromBoardX+carromBoardSize/2,carromBoardY+carromBoardSize/2};carromPlaceStriker();carromShotPocketed=false;carromOwnPocketed=false;turn=(turn+1)%((playerCount==1)?2:playerCount);}
+  if(carromStriker.x<0){carromRespotQueen();carromShotPocketed=false;carromOwnPocketed=false;turn=(turn+1)%((playerCount==1)?2:playerCount);carromPlaceStriker();}
   else carromFinishShot();
   if(playerCount==1&&turn==1&&carromWinner<0){ // lightweight computer turn
    int target=-1;double best=1e9;
