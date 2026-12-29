@@ -434,12 +434,12 @@ void ludoAI(){
  int chosen=choices[rand()%choices.size()],best=-1;
  for(int k:choices){int pr=ludoProgress[turn][k];if(pr<0){chosen=k;break;}
   int idx=(ludoStart[turn]+pr+dice)%52;bool safe=false;for(int z=0;z<8;z++)if(idx==ludoSafe[z])safe=true;
-  if(!safe)for(int p=0;p<playerCount;p++)if(p!=turn)for(int q=0;q<4;q++)if(ludoProgress[p][q]>=0&&ludoProgress[p][q]<52&&(ludoStart[p]+ludoProgress[p][q])%52==idx)best=k;
+  if(!safe)for(int p=0;p<ludoPlayerTotal();p++)if(p!=turn)for(int q=0;q<4;q++)if(ludoProgress[p][q]>=0&&ludoProgress[p][q]<52&&(ludoStart[p]+ludoProgress[p][q])%52==idx)best=k;
  }
  if(best>=0)chosen=best;
  int &pr=ludoProgress[turn][chosen];if(pr<0)pr=0;else pr+=dice;
  if(pr<52){int idx=(ludoStart[turn]+pr)%52;bool safe=false;for(int z=0;z<8;z++)if(idx==ludoSafe[z])safe=true;
-  if(!safe)for(int p=0;p<playerCount;p++)if(p!=turn)for(int k=0;k<4;k++)if(ludoProgress[p][k]>=0&&ludoProgress[p][k]<52&&(ludoStart[p]+ludoProgress[p][k])%52==idx)ludoProgress[p][k]=-1;
+  if(!safe)for(int p=0;p<ludoPlayerTotal();p++)if(p!=turn)for(int k=0;k<4;k++)if(ludoProgress[p][k]>=0&&ludoProgress[p][k]<52&&(ludoStart[p]+ludoProgress[p][k])%52==idx)ludoProgress[p][k]=-1;
  }
  moves++;int done=0;for(int k=0;k<4;k++)if(ludoProgress[turn][k]==58)done++;if(done==4)ludoWinner=turn;
  bool extra=(dice==6||pr==58);ludoHasRolled=false;if(!extra&&ludoWinner<0)turn=0;
@@ -513,7 +513,7 @@ void drawGame(HDC h){
   fill(h,ox+7*cs,oy+7*cs,cs,cs,RGB(72,83,94));outline(h,ox+7*cs,oy+7*cs,cs,cs,RGB(248,244,226),2);
   for(int p=0;p<playerCount;p++)for(int k=0;k<4;k++){
    int pr=ludoProgress[p][k],r,c;
-   if(pr<0){int bx=(p==1||p==3?10:2),by=(p>=2?10:2);c=bx+(k%2)*2;r=by+(k/2)*2;}
+   if(pr<0){int bx=(p==1||p==2?10:2),by=(p>=2?10:2);c=bx+(k%2)*2;r=by+(k/2)*2;}
    else if(pr<52){int idx=(ludoStart[p]+pr)%52;r=ludoPath[idx][0];c=ludoPath[idx][1];}
    else if(pr<58){if(p==0){r=2+(pr-52);c=7;}else if(p==1){r=7;c=12-(pr-52);}else if(p==2){r=12-(pr-52);c=7;}else{r=7;c=2+(pr-52);}}
    else{r=7;c=7;}
@@ -583,13 +583,13 @@ void mouseDown(int x,int y){
   if(x>=42&&x<=112&&y>=270&&y<=340&&!ludoHasRolled){
    dice=rand()%6+1;ludoHasRolled=true;selected=-1;
    bool any=false;for(int k=0;k<4;k++){int pr=ludoProgress[turn][k];if((pr<0&&dice==6)||(pr>=0&&pr<58&&pr+dice<=58))any=true;}
-   if(!any){ludoHasRolled=false;turn=(turn+1)%playerCount;aiTurn();}
+   if(!any){ludoHasRolled=false;turn=(turn+1)%ludoPlayerTotal();aiTurn();}
    InvalidateRect(hwndMain,nullptr,TRUE);return;
   }
   if(ludoHasRolled){
    int ox=300,oy=190,cs=29,chosen=-1;
    for(int k=0;k<4;k++){int pr=ludoProgress[turn][k],r,c;
-    if(pr<0){int bx=(turn==1||turn==3?10:2),by=(turn>=2?10:2);c=bx+(k%2)*2;r=by+(k/2)*2;}
+    if(pr<0){int bx=(turn==1||turn==2?10:2),by=(turn>=2?10:2);c=bx+(k%2)*2;r=by+(k/2)*2;}
     else if(pr<52){int idx=(ludoStart[turn]+pr)%52;r=ludoPath[idx][0];c=ludoPath[idx][1];}
     else if(pr<58){if(turn==0){r=2+(pr-52);c=7;}else if(turn==1){r=7;c=12-(pr-52);}else if(turn==2){r=12-(pr-52);c=7;}else{r=7;c=2+(pr-52);}}
     else{r=7;c=7;}
