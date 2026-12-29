@@ -24,6 +24,7 @@ static bool aiEnabled=true;
 static POINT dragStart{},dragNow{};
 static HWND hwndMain=nullptr;
 
+
 static std::vector<unsigned char> musicWav;
 static bool musicEnabled=true;
 static Game musicGame=MENU;
