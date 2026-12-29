@@ -23,6 +23,23 @@ static bool dragging=false;
 static bool aiEnabled=true;
 static POINT dragStart{},dragNow{};
 static HWND hwndMain=nullptr;
+static int checkWinner=-1;
+static bool checkChain=false;
+static bool castleWK=true,castleWQ=true,castleBK=true,castleBQ=true;
+static int epRow=-1,epCol=-1,chessWinner=-1,chessDraw=0;
+static int ludoProgress[4][4];
+static bool ludoHasRolled=false;
+static int ludoWinner=-1;
+static const int ludoPath[52][2]={
+ {1,1},{1,2},{1,3},{1,4},{1,5},{1,6},{1,7},{1,8},{1,9},{1,10},{1,11},{1,12},{1,13},
+ {2,13},{3,13},{4,13},{5,13},{6,13},{7,13},{8,13},{9,13},{10,13},{11,13},{12,13},{13,13},{14,13},
+ {13,12},{13,11},{13,10},{13,9},{13,8},{13,7},{13,6},{13,5},{13,4},{13,3},{13,2},{13,1},{13,0},
+ {12,0},{11,0},{10,0},{9,0},{8,0},{7,0},{6,0},{5,0},{4,0},{3,0},{2,0},{1,0},{0,0}
+};
+static const int ludoStart[4]={0,13,26,39};
+static const int ludoSafe[8]={0,6,13,19,26,32,39,45};
+static const COLORREF ludoColors[4]={RGB(218,86,86),RGB(85,143,218),RGB(85,177,125),RGB(235,190,75)};
+static int ludoPlayerTotal(){return playerCount==1?2:playerCount;}
 
 
 static std::vector<unsigned char> musicWav;
@@ -240,21 +257,6 @@ void resetGame(Game g){
 
 
 struct ChessMove { int fr,fc,tr,tc; bool ep,castle; };
-static bool castleWK=true,castleWQ=true,castleBK=true,castleBQ=true;
-static int epRow=-1,epCol=-1,chessWinner=-1,chessDraw=0;
-
-static int ludoProgress[4][4];
-static bool ludoHasRolled=false;
-static int ludoWinner=-1;
-static const int ludoPath[52][2]={
- {1,1},{1,2},{1,3},{1,4},{1,5},{1,6},{1,7},{1,8},{1,9},{1,10},{1,11},{1,12},{1,13},
- {2,13},{3,13},{4,13},{5,13},{6,13},{7,13},{8,13},{9,13},{10,13},{11,13},{12,13},{13,13},{14,13},
- {13,12},{13,11},{13,10},{13,9},{13,8},{13,7},{13,6},{13,5},{13,4},{13,3},{13,2},{13,1},{13,0},
- {12,0},{11,0},{10,0},{9,0},{8,0},{7,0},{6,0},{5,0},{4,0},{3,0},{2,0},{1,0},{0,0}
-};
-static const int ludoStart[4]={0,13,26,39};
-static const int ludoSafe[8]={0,6,13,19,26,32,39,45};
-static const COLORREF ludoColors[4]={RGB(218,86,86),RGB(85,143,218),RGB(85,177,125),RGB(235,190,75)};
 static int chessOwner(int v){return v?((v-1)/6):-1;}
 static int chessType(int v){return v?(v-1)%6+1:0;}
 static bool inside8(int r,int c){return r>=0&&r<8&&c>=0&&c<8;}
@@ -356,8 +358,6 @@ static void chessAI(){
 }
 
 struct CheckMove { int r,c; bool capture; int cr,cc; };
-static int checkWinner=-1;
-static bool checkChain=false;
 static std::vector<CheckMove> checkMovesFrom(int r,int c){
  std::vector<CheckMove> out;
  if(board[r][c]==0)return out;
@@ -531,7 +531,6 @@ void drawGame(HDC h){
   text(h,50,450,L"Moves: "+std::to_wstring(moves),14,muted);
   text(h,50,480,L"Six to leave yard",13,muted);
   if(ludoWinner>=0)pixelTitle(h,50,535,L"PLAYER "+std::to_wstring(ludoWinner+1)+L" WINS!",18,RGB(255,218,120));
-fill(h,x,y,340,340,RGB(239,232,207));outline(h,x,y,340,340,ink,3);fill(h,x,y,140,140,RGB(218,86,86));fill(h,x+200,y,140,140,RGB(85,143,218));fill(h,x,y+200,140,140,RGB(85,177,125));fill(h,x+200,y+200,140,140,RGB(235,190,75));for(int i=0;i<4;i++){drawPixelPawn(h,x+35+(i%2)*65,y+35+(i/2)*65,12,RGB(218,86,86));drawPixelPawn(h,x+235+(i%2)*65,y+35+(i/2)*65,12,RGB(85,143,218));drawPixelPawn(h,x+35+(i%2)*65,y+235+(i/2)*65,12,RGB(85,177,125));drawPixelPawn(h,x+235+(i%2)*65,y+235+(i/2)*65,12,RGB(235,190,75));}text(h,36,240,L"Dice",18,accent,true);drawDice(h,42,274,58,dice);text(h,36,345,L"Turn: Player "+std::to_wstring(turn+1),16,muted);text(h,36,375,L"Moves: "+std::to_wstring(moves),16,muted);text(h,36,430,L"Prototype: roll, then click",14,muted);
  }else if(game==CHECKERS||game==CHESS){
   int n=boardSize,cs=cellSize,x=boardX,y=boardY;
   for(int r=0;r<n;r++)for(int c=0;c<n;c++){
