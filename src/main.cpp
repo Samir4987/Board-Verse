@@ -368,31 +368,45 @@ static void chessAI(){
 }
 
 struct CheckMove { int r,c; bool capture; int cr,cc; };
-static std::vector<CheckMove> checkMovesFrom(int r,int c){
+static std::vector<CheckMove> checkMovesFromRaw(int r,int c){
  std::vector<CheckMove> out;
- if(board[r][c]==0)return out;
+ if(r<0||r>=8||c<0||c>=8||board[r][c]==0)return out;
  int owner=(board[r][c]-1)/2,type=(board[r][c]-1)%2+1;
  int dirs[4][2]={{-1,-1},{-1,1},{1,-1},{1,1}};
- bool hasCapture=false;
  for(auto &d:dirs){
   int dr=d[0],dc=d[1];
-  if(type==1 && ((owner==0&&dr<0)||(owner==1&&dr>0)))continue;
+  // Men move and capture forward; kings move in all four diagonal directions.
+  if(type==1&&((owner==0&&dr<0)||(owner==1&&dr>0)))continue;
   int nr=r+dr,nc=c+dc;
   if(nr<0||nr>=8||nc<0||nc>=8)continue;
   if(board[nr][nc]==0){out.push_back({nr,nc,false,-1,-1});continue;}
-  int other=(board[nr][nc]-1)/2;
-  int lr=nr+dr,lc=nc+dc;
-  if(other!=owner&&lr>=0&&lr<8&&lc>=0&&lc<8&&board[lr][lc]==0){
-   out.push_back({lr,lc,true,nr,nc});hasCapture=true;
-  }
+  int other=(board[nr][nc]-1)/2,lr=nr+dr,lc=nc+dc;
+  if(other!=owner&&lr>=0&&lr<8&&lc>=0&&lc<8&&board[lr][lc]==0)
+   out.push_back({lr,lc,true,nr,nc});
  }
- if(hasCapture)out.erase(std::remove_if(out.begin(),out.end(),[](const CheckMove&m){return !m.capture;}),out.end());
+ return out;
+}
+static bool checkOwnerHasCapture(int owner){
+ for(int r=0;r<8;r++)for(int c=0;c<8;c++)
+  if(board[r][c]&&((board[r][c]-1)/2)==owner){
+   auto v=checkMovesFromRaw(r,c);
+   if(std::any_of(v.begin(),v.end(),[](const CheckMove&m){return m.capture;}))return true;
+  }
+ return false;
+}
+static std::vector<CheckMove> checkMovesFrom(int r,int c){
+ auto out=checkMovesFromRaw(r,c);
+ if(!out.empty()&&checkOwnerHasCapture((board[r][c]-1)/2))
+  out.erase(std::remove_if(out.begin(),out.end(),[](const CheckMove&m){return !m.capture;}),out.end());
  return out;
 }
 static std::vector<CheckMove> allCheckMoves(int owner){
  std::vector<CheckMove> out;
+ bool mustCapture=checkOwnerHasCapture(owner);
  for(int r=0;r<8;r++)for(int c=0;c<8;c++)if(board[r][c]&&((board[r][c]-1)/2)==owner){
-  auto v=checkMovesFrom(r,c);out.insert(out.end(),v.begin(),v.end());
+  auto v=checkMovesFromRaw(r,c);
+  if(mustCapture)v.erase(std::remove_if(v.begin(),v.end(),[](const CheckMove&m){return !m.capture;}),v.end());
+  out.insert(out.end(),v.begin(),v.end());
  }
  return out;
 }
@@ -406,10 +420,12 @@ static bool applyCheckMove(int sr,int sc,int dr,int dc){
  auto opts=checkMovesFrom(sr,sc);
  auto it=std::find_if(opts.begin(),opts.end(),[&](const CheckMove&m){return m.r==dr&&m.c==dc;});
  if(it==opts.end())return false;
- int piece=board[sr][sc];board[dr][dc]=piece;board[sr][sc]=0;
+ int piece=board[sr][sc];bool promoted=(piece==1&&dr==7)||(piece==3&&dr==0);
+ board[dr][dc]=promoted?piece+1:piece;board[sr][sc]=0;
  if(it->capture)board[it->cr][it->cc]=0;
- if((piece==1&&dr==7)||(piece==3&&dr==0))board[dr][dc]=piece+1;
  moves++;
+ // In American checkers, reaching the king row ends the turn immediately.
+ if(promoted){finishCheckTurn();return true;}
  if(it->capture){
   auto more=checkMovesFrom(dr,dc);
   bool canContinue=std::any_of(more.begin(),more.end(),[](const CheckMove&m){return m.capture;});
@@ -666,9 +682,9 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   POINTER_INFO pi{};
   if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&pi)){
    POINT pt=pi.ptPixelLocation;ScreenToClient(w,&pt);
-   if(m==WM_POINTERDOWN){SetPointerCapture(w,GET_POINTERID_WPARAM(wp));mouseDown(pt.x,pt.y);}
+   if(m==WM_POINTERDOWN){mouseDown(pt.x,pt.y);}
    else if(m==WM_POINTERUPDATE){if(dragging){dragNow=pt;InvalidateRect(w,nullptr,FALSE);}}
-   else{mouseUp(pt.x,pt.y);ReleasePointerCapture(GET_POINTERID_WPARAM(wp));}
+   else{mouseUp(pt.x,pt.y);}
   }
   return 0;
  }
@@ -681,7 +697,7 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
  return DefWindowProcW(w,m,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
- srand((unsigned)time(nullptr));EnableMouseInPointer(TRUE);WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
+ srand((unsigned)time(nullptr));WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
  hwndMain=CreateWindowExW(0,wc.lpszClassName,L"BOARDVERSE - 2D Board Game Collection",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1020,750,nullptr,nullptr,inst,nullptr);
  if(!hwndMain)return 1;SetTimer(hwndMain,1,180,nullptr);startMusic(MENU);ShowWindow(hwndMain,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
