@@ -509,7 +509,7 @@ void resetGame(Game g){
   }
  }
  if(g==CARROM){carromReset();}
- if(g==POOL)poolReset();else if(g==DISCPOOL){ballCount=9;for(int i=0;i<ballCount;i++)balls[i]={500+(i%4)*23-(i/4)*10,280+(i/4)*24};}
+ if(g==POOL)poolReset();else if(g==DISCPOOL)discReset();
  InvalidateRect(hwndMain,nullptr,TRUE);
 }
 
