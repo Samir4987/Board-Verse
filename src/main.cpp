@@ -254,6 +254,17 @@ void outline(HDC h,int x,int y,int w,int he,COLORREF c,int width=2){HPEN p=Creat
 void text(HDC h,int x,int y,const std::wstring&s,int size=20,COLORREF c=ink,bool bold=false){SetBkMode(h,TRANSPARENT);SetTextColor(h,c);HFONT f=CreateFontW(size,0,0,0,bold?FW_BOLD:FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");auto old=SelectObject(h,f);TextOutW(h,x,y,s.c_str(),(int)s.size());SelectObject(h,old);DeleteObject(f);}
 void circle(HDC h,int x,int y,int r,COLORREF c){HBRUSH b=CreateSolidBrush(c);HPEN p=CreatePen(PS_SOLID,1,c);auto ob=SelectObject(h,b);auto op=SelectObject(h,p);Ellipse(h,x-r,y-r,x+r,y+r);SelectObject(h,ob);SelectObject(h,op);DeleteObject(b);DeleteObject(p);}
 void line(HDC h,int x1,int y1,int x2,int y2,COLORREF c,int width=2){HPEN p=CreatePen(PS_SOLID,width,c);auto o=SelectObject(h,p);MoveToEx(h,x1,y1,nullptr);LineTo(h,x2,y2);SelectObject(h,o);DeleteObject(p);}
+COLORREF shade(COLORREF c,int d){return RGB(std::clamp(GetRValue(c)+d,0,255),std::clamp(GetGValue(c)+d,0,255),std::clamp(GetBValue(c)+d,0,255));}
+void gemMark(HDC h,int x,int y,int r,COLORREF c){
+ POINT p[4]={{x,y-r},{x+r,y},{x,y+r},{x-r,y}};
+ HBRUSH b=CreateSolidBrush(c);HPEN pen=CreatePen(PS_SOLID,1,shade(c,55));auto ob=SelectObject(h,b);auto op=SelectObject(h,pen);Polygon(h,p,4);SelectObject(h,ob);SelectObject(h,op);DeleteObject(b);DeleteObject(pen);
+ line(h,x-r/2,y,x,y-r/2,shade(c,75),1);
+}
+void woodTexture(HDC h,int x,int y,int w,int he,COLORREF base){
+ fill(h,x,y,w,he,base);
+ for(int k=0;k<he;k+=17){int yy=y+k+(k%3);line(h,x+5,yy,x+w-5,yy,shade(base,(k/17%2)?-12:10),1);if(k+5<he)fill(h,x+12+(k*7)%std::max(1,w-24),yy+3,18,1,shade(base,-18));}
+ outline(h,x,y,w,he,shade(base,48),3);outline(h,x+5,y+5,w-10,he-10,shade(base,-35),1);
+}
 
 void pixelFrame(HDC h,int x,int y,int w,int he,COLORREF outer,COLORREF light,COLORREF dark){
  fill(h,x,y,w,he,outer);fill(h,x+3,y+3,w-6,3,light);fill(h,x+3,y+3,3,he-6,light);
@@ -264,11 +275,12 @@ void pixelPanel(HDC h,int x,int y,int w,int he){
  fill(h,x+5,y+5,w-10,he-10,RGB(27,43,62));
 }
 void pixelBackdrop(HDC h,int w,int he){
- fill(h,0,0,w,he,RGB(18,29,48));
- for(int y=0;y<he;y+=32)for(int x=((y/32)&1)?16:0;x<w;x+=32){
-  fill(h,x,y,15,2,RGB(24,39,60));fill(h,x,y,2,15,RGB(24,39,60));
- }
+ fill(h,0,0,w,he,RGB(15,25,43));
+ for(int y=0;y<he;y+=32)for(int x=((y/32)&1)?16:0;x<w;x+=32){fill(h,x,y,15,2,RGB(22,37,58));fill(h,x,y,2,15,RGB(22,37,58));}
+ for(int i=0;i<18;i++){int x=(i*173+61)%std::max(1,w),y=(i*97+43)%std::max(1,he);fill(h,x,y,2,2,(i%3)?RGB(38,67,83):RGB(67,103,112));}
  fill(h,0,0,w,7,RGB(34,55,77));fill(h,0,he-8,w,8,RGB(11,19,33));
+ fill(h,8,8,w-16,1,RGB(57,83,105));fill(h,8,he-11,w-16,1,RGB(40,61,81));
+ gemMark(h,18,18,5,RGB(91,183,163));gemMark(h,w-18,18,5,RGB(91,183,163));
 }
 void pixelTitle(HDC h,int x,int y,const std::wstring&s,int size,COLORREF c){
  text(h,x+2,y+3,s,size,RGB(8,15,25),true);text(h,x,y,s,size,c,true);
@@ -824,15 +836,23 @@ void aiTurn(){
  }else{int dx=rand()%121-60,dy=rand()%121-60;for(int i=0;i<ballCount;i++){balls[i].x+=dx/3+(rand()%7-3);balls[i].y+=dy/3+(rand()%7-3);}score[1]++;moves++;turn=0;}
  InvalidateRect(hwndMain,nullptr,TRUE);
 }
-void header(HDC h,const wchar_t* title){pixelFrame(h,24,16,952,126,RGB(37,55,77),RGB(112,143,163),RGB(9,17,29));pixelTitle(h,43,27,L"BOARDVERSE",17,RGB(117,231,197));pixelTitle(h,43,60,title,30,RGB(247,231,187));text(h,45,108,L"LOCAL PLAY  •  PASS THE DEVICE  •  OFFLINE",12,RGB(164,193,211),true);fill(h,650,30,290,4,RGB(71,102,125));fill(h,650,39,230,3,RGB(42,75,100));}
+void header(HDC h,const wchar_t* title){
+ pixelFrame(h,24,16,952,126,RGB(37,55,77),RGB(112,143,163),RGB(9,17,29));
+ fill(h,34,26,4,105,RGB(75,190,164));pixelTitle(h,49,27,L"BOARDVERSE",17,RGB(117,231,197));
+ pixelTitle(h,49,60,title,30,RGB(247,231,187));text(h,51,108,L"LOCAL PLAY  •  PASS THE DEVICE  •  OFFLINE",12,RGB(164,193,211),true);
+ fill(h,650,30,290,4,RGB(71,102,125));fill(h,650,39,230,3,RGB(42,75,100));
+ for(int i=0;i<5;i++)gemMark(h,670+i*52,82,7,(i%2)?RGB(77,145,147):RGB(221,180,103));
+ line(h,650,101,940,101,RGB(55,82,104),1);
+}
 void drawMenu(HDC h){
  header(h,L"Choose your game");
  pixelTitle(h,38,164,L"Seven classics. One little game room.",18,RGB(195,218,225));
  pixelPanel(h,650,153,320,42);pixelTitle(h,666,163,playerCount==1?L"PLAYERS: 1 + AI":L"PLAYERS: "+std::to_wstring(playerCount),15,RGB(117,231,197));
  for(int i=0;i<7;i++){
   int col=i%3,row=i/3,x=36+col*310,y=215+row*145;
-  pixelPanel(h,x,y,282,116);
-  miniGameIcon(h,x+13,y+28,i);
+  pixelFrame(h,x,y,282,116,RGB(39,57,77),RGB(111,142,161),RGB(10,18,30));
+  fill(h,x+5,y+5,272,106,RGB(24,39,58));fill(h,x+7,y+7,4,102,((i%3)==0)?RGB(224,117,103):((i%3)==1)?RGB(104,193,150):RGB(102,157,211));
+  miniGameIcon(h,x+13,y+28,i);gemMark(h,x+263,y+91,5,(i%2)?RGB(111,190,170):RGB(226,184,108));
   pixelTitle(h,x+84,y+20,std::to_wstring(i+1)+L" / 07",12,RGB(117,231,197));
   pixelTitle(h,x+84,y+43,gameNames[i],21,RGB(247,231,187));
   text(h,x+84,y+79,L"PRESS TO PLAY  >",11,RGB(163,191,207),true);
