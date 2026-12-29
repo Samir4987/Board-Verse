@@ -1,0 +1,35 @@
+name: Build BOARDVERSE (Windows 32-bit)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-win32:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install 32-bit MinGW cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-i686
+
+      - name: Build standalone Windows executable
+        run: |
+          i686-w64-mingw32-g++ --version
+          i686-w64-mingw32-g++ -std=c++17 -O2 -static -static-libgcc -static-libstdc++ -mwindows src/main.cpp -lgdi32 -luser32 -o BOARDVERSE.exe
+          file BOARDVERSE.exe
+
+      - name: Upload BOARDVERSE.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOARDVERSE-Windows-32-bit
+          path: BOARDVERSE.exe
+          if-no-files-found: error
+          retention-days: 30
