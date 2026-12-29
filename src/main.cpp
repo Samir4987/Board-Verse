@@ -426,26 +426,27 @@ static void poolStartAI(){
  poolVX[0]=dx/d*8.0;poolVY[0]=dy/d*8.0;poolMoving=true;moves++;
 }
 static void poolFinishShot(){
- bool anyOwn=false,anyObject=false;
- for(int i=1;i<=15;i++)if(poolShotPocketed[i]){
+ bool anyOwn=false,anyObject=false,eightPocketed=poolShotPocketed[8];
+ int firstGroupBall=0;
+ for(int i=1;i<=15;i++)if(poolShotPocketed[i]&&i!=8){
   anyObject=true;
-  if(i==8){
-   bool clear=true;
-   int g=poolGroup[turn];
-   if(g==0)clear=false;
-   else for(int j=1;j<=15;j++)if(j!=8&&!poolPocketed[j]&&poolIsOwn(turn,j))clear=false;
-   poolWinner=clear&&!poolFoul?turn:1-turn;
-  }else{
-   if(poolGroup[0]==0&&poolGroup[1]==0){
-    poolGroup[turn]=(i<=7?1:2);poolGroup[1-turn]=(i<=7?2:1);
-   }
-   if(poolIsOwn(turn,i))anyOwn=true;
-  }
+  if(firstGroupBall==0)firstGroupBall=i;
+ }
+ if(poolGroup[0]==0&&poolGroup[1]==0&&firstGroupBall>0){
+  poolGroup[turn]=(firstGroupBall<=7?1:2);
+  poolGroup[1-turn]=(firstGroupBall<=7?2:1);
  }
  if(poolCueScratch){poolFoul=true;poolPocketed[0]=false;balls[0]={poolX+105,poolY+poolH/2};poolVX[0]=poolVY[0]=0;}
  if(poolFirstHit<0)poolFoul=true;
- if(poolWinner<0&&poolFoul)turn=(turn+1)%poolPlayerTotal();
- else if(poolWinner<0&&!anyOwn)turn=(turn+1)%poolPlayerTotal();
+ else if(poolFirstHit==8&&poolGroup[turn]!=0)poolFoul=true;
+ else if(poolFirstHit!=8&&poolGroup[turn]!=0&&!poolIsOwn(turn,poolFirstHit))poolFoul=true;
+ for(int i=1;i<=15;i++)if(poolShotPocketed[i]&&i!=8&&poolIsOwn(turn,i))anyOwn=true;
+ if(eightPocketed){
+  bool clear=poolGroup[turn]!=0;
+  if(clear)for(int j=1;j<=15;j++)if(j!=8&&!poolPocketed[j]&&poolIsOwn(turn,j))clear=false;
+  poolWinner=clear&&!poolFoul?turn:1-turn;
+ }
+ if(poolWinner<0&&(poolFoul||!anyOwn))turn=(turn+1)%poolPlayerTotal();
  for(int i=0;i<16;i++)poolShotPocketed[i]=false;
  poolFirstHit=-1;poolCueScratch=false;poolFoul=false;
  InvalidateRect(hwndMain,nullptr,TRUE);
