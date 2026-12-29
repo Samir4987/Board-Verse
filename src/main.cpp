@@ -33,6 +33,13 @@ static int epRow=-1,epCol=-1,chessWinner=-1,chessDraw=0;
 static int ludoProgress[4][4];
 static bool ludoHasRolled=false;
 static int ludoWinner=-1;
+static int snakePosition[4]={0,0,0,0};
+static int snakeWinner=-1;
+static const int snakeJumps[14][2]={{2,23},{8,34},{20,77},{32,68},{41,79},{74,92},{29,9},{38,15},{47,5},{53,33},{62,37},{86,54},{95,72},{97,58}};
+static int snakePlayerTotal(){return playerCount==1?2:playerCount;}
+static int snakeResolve(int p){for(int i=0;i<14;i++)if(snakeJumps[i][0]==p)return snakeJumps[i][1];return p;}
+static void snakeRollForTurn(){if(snakeWinner>=0)return;dice=rand()%6+1;int next=snakePosition[turn]+dice;if(next<=100){snakePosition[turn]=snakeResolve(next);if(snakePosition[turn]==100)snakeWinner=turn;}moves++;if(dice!=6&&snakeWinner<0)turn=(turn+1)%snakePlayerTotal();InvalidateRect(hwndMain,nullptr,TRUE);}
+
 static const int ludoPath[52][2]={
  {1,1},{1,2},{1,3},{1,4},{1,5},{1,6},{1,7},{1,8},{1,9},{1,10},{1,11},{1,12},{1,13},
  {2,13},{3,13},{4,13},{5,13},{6,13},{7,13},{8,13},{9,13},{10,13},{11,13},{12,13},{13,13},{14,13},
@@ -243,7 +250,7 @@ void setupLargeBoard(){
 void resetGame(Game g){
  game=g;startMusic(g);turn=0;dice=1;selected=-1;moves=0;checkWinner=-1;checkChain=false;chessWinner=-1;chessDraw=0;castleWK=castleWQ=castleBK=castleBQ=true;epRow=epCol=-1;
  for(int &v:score)v=0;for(int &v:token)v=0;
- for(auto &p:ludoProgress)for(int &v:p)v=-1;ludoHasRolled=false;ludoWinner=-1;
+ for(auto &p:ludoProgress)for(int &v:p)v=-1;ludoHasRolled=false;ludoWinner=-1;for(int &v:snakePosition)v=0;snakeWinner=-1;
  for(auto &row:board)for(int &v:row)v=0;
  boardSize=(g==CHECKERS||g==CHESS)?((playerCount>=3)?24:8):8;
  cellSize=(boardSize==24)?19:62;boardX=(boardSize==24)?275:290;boardY=200;
@@ -452,7 +459,7 @@ void aiTurn(){
  if(!aiEnabled||playerCount!=1||turn!=1)return;
  if(game==CHECKERS){runCheckersAI();return;}if(game==CHESS){chessAI();return;}
  if(game==LUDO){ludoAI();return;}
- else if(game==SNAKES){dice=rand()%6+1;moves+=dice;if(moves>=99)moves=0;turn=0;}
+ else if(game==SNAKES){snakeRollForTurn();if(playerCount==1&&turn==1&&snakeWinner<0)aiTurn();}
  else if(game==CHECKERS||game==CHESS){
   std::vector<POINT> from,to;
   for(int r=0;r<8;r++)for(int c=0;c<8;c++){int v=board[r][c];bool mine=(game==CHECKERS?v>=3:v>6);if(!mine)continue;
@@ -485,7 +492,15 @@ void drawGame(HDC h){
  const wchar_t* title=gameNames[(int)game-1];header(h,title);
  text(h,36,164,playerCount==1?L"1 PLAYER VS COMPUTER  •  ESC: game room":std::to_wstring(playerCount)+L" PLAYERS  •  Pass the device  •  ESC: game room",14,muted);
  if(game==SNAKES){
-  int x0=300,y0=205,sz=54;for(int r=0;r<10;r++)for(int c=0;c<10;c++){int n=(r%2==0)?(r*10+c+1):(r*10+10-c);int x=x0+c*sz,y=y0+(9-r)*sz;fill(h,x,y,sz,sz,((r+c)&1)?RGB(42,112,99):RGB(47,68,92));outline(h,x,y,sz,sz,bg,1);text(h,x+5,y+5,std::to_wstring(n),12,ink);}line(h,x0+80,y0+470,x0+280,y0+280,RGB(239,183,85),7);line(h,x0+420,y0+480,x0+220,y0+150,RGB(225,102,112),7);circle(h,x0+25+(moves%10)*52,y0+470-(moves/10)*52,9,RGB(250,218,98));text(h,36,230,L"Dice",18,accent,true);drawDice(h,42,266,58,dice);text(h,36,340,L"Moves: "+std::to_wstring(moves),16,muted);
+  int x0=300,y0=205,sz=54;
+  for(int r=0;r<10;r++)for(int c=0;c<10;c++){int n=(r%2==0)?(r*10+c+1):(r*10+10-c);int x=x0+c*sz,y=y0+(9-r)*sz;fill(h,x,y,sz,sz,((r+c)&1)?RGB(42,112,99):RGB(47,68,92));outline(h,x,y,sz,sz,bg,1);text(h,x+5,y+5,std::to_wstring(n),12,ink);}
+  auto cell=[&](int n){int row=(n-1)/10,col=(row%2==0)?(n-1)%10:9-(n-1)%10;return POINT{x0+col*sz+sz/2,y0+(9-row)*sz+sz/2};};
+  for(int i=0;i<14;i++){POINT a=cell(snakeJumps[i][0]),b=cell(snakeJumps[i][1]);bool ladder=snakeJumps[i][1]>snakeJumps[i][0];COLORREF cc=ladder?RGB(239,190,91):RGB(226,105,112);line(h,a.x,a.y,b.x,b.y,cc,ladder?5:8);if(ladder){for(int k=1;k<5;k++){int xx=a.x+(b.x-a.x)*k/5,yy=a.y+(b.y-a.y)*k/5;line(h,xx-5,yy,xx+5,yy,RGB(255,230,164),2);}}}
+  for(int p=0;p<snakePlayerTotal();p++)if(snakePosition[p]>0){POINT q=cell(snakePosition[p]);circle(h,q.x+(p%2?9:-9),q.y+(p>=2?8:-8),10,playerColors[p]);}
+  pixelPanel(h,34,218,220,290);text(h,50,237,L"Roll dice",17,accent,true);drawDice(h,50,270,60,dice);
+  text(h,50,350,L"Turn: Player "+std::to_wstring(turn+1),16,ink,true);text(h,50,382,L"Click / tap dice",14,muted);text(h,50,416,L"Moves: "+std::to_wstring(moves),14,muted);
+  for(int p=0;p<snakePlayerTotal();p++)text(h,50,450+p*22,L"P"+std::to_wstring(p+1)+L": "+std::to_wstring(snakePosition[p]),13,playerColors[p],true);
+  if(snakeWinner>=0)pixelTitle(h,50,565,L"PLAYER "+std::to_wstring(snakeWinner+1)+L" WINS!",18,RGB(255,218,120));
  }else if(game==LUDO){
   int ox=300,oy=190,cs=29;
   // Four coloured home yards and a cross-shaped finish area.
@@ -579,7 +594,7 @@ void mouseDown(int x,int y){
   if(x>=650&&x<=970&&y>=153&&y<=195){playerCount++;if(playerCount>4)playerCount=1;aiEnabled=(playerCount==1);InvalidateRect(hwndMain,nullptr,TRUE);return;}
   for(int i=0;i<7;i++){int col=i%3,row=i/3,xx=36+col*310,yy=215+row*145;if(x>=xx&&x<=xx+282&&y>=yy&&y<=yy+116){resetGame((Game)(i+1));return;}}return;
  }
- if(game==SNAKES){dice=rand()%6+1;moves+=dice;if(moves>=99)moves=0;turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);return;}
+ if(game==SNAKES){if(snakeWinner<0&&x>=35&&x<=125&&y>=255&&y<=345){snakeRollForTurn();if(playerCount==1&&turn==1&&snakeWinner<0)aiTurn();}return;}
  if(game==LUDO){
   if(ludoWinner>=0)return;
   if(x>=42&&x<=112&&y>=270&&y<=340&&!ludoHasRolled){
