@@ -999,14 +999,14 @@ void drawGame(HDC h){
    if(dragging){line(h,poolBalls[0].x,poolBalls[0].y,dragNow.x,dragNow.y,RGB(255,239,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
    text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);
     if(playerCount>=3){
-     for(int p=0;p<playerCount;p++){int remaining=0;for(int i=1;i<=poolObjectCount();i++)if(poolIsOwn(p,i)&&!poolPocketed[i])remaining++;text(h,36,278+p*27,L"P"+std::to_wstring(p+1)+L": "+std::to_wstring(remaining)+L" balls left",14,playerColors[p],true);}
-     text(h,36,390,L"Pocket your colour group",13,muted);
+     for(int p=0;p<playerCount;p++){int remaining=0;for(int i=1;i<=poolObjectCount();i++)if(poolIsOwn(p,i)&&!poolPocketed[i])remaining++;text(h,36,276+p*22,L"P"+std::to_wstring(p+1)+L": "+std::to_wstring(remaining)+L" balls left",14,playerColors[p],true);}
+     text(h,36,370,L"Pocket your colour group",13,muted);
     }else{
      text(h,36,285,L"P1: "+std::wstring(poolGroup[0]==0?L"Open":poolGroup[0]==1?L"Solids":L"Stripes"),15,RGB(244,231,204),true);
      text(h,36,312,L"P2: "+std::wstring(poolGroup[1]==0?L"Open":poolGroup[1]==1?L"Solids":L"Stripes"),15,RGB(190,207,225),true);
     }
-    text(h,36,355,L"Pull back from",14,muted);text(h,36,378,L"the cue ball, then",14,muted);text(h,36,401,L"release to shoot.",14,muted);
-   text(h,36,445,L"Drag length = power",13,muted);text(h,36,478,L"Shots: "+std::to_wstring(moves),14,muted);
+    text(h,36,395,L"Pull back from the cue ball,",13,muted);text(h,36,417,L"then release to shoot.",13,muted);
+   text(h,36,455,L"Drag length = power",13,muted);text(h,36,483,L"Shots: "+std::to_wstring(moves),14,muted);
    if(poolFoul)text(h,36,515,L"FOUL - cue ball scratch",13,RGB(255,135,125),true);
    if(poolWinner>=0)pixelTitle(h,36,555,L"PLAYER "+std::to_wstring(poolWinner+1)+L" WINS!",18,RGB(255,218,120));
   }
@@ -1104,7 +1104,7 @@ void mouseUp(int x,int y){if(dragging){dragging=false;ReleaseCapture();
  }
  if(game==POOL){
   double dx=dragStart.x-x,dy=dragStart.y-y,len=hypot(dx,dy);
-  if(len>4){double power=std::min(14.0,len*0.12);for(int i=0;i<16;i++)poolShotPocketed[i]=false;poolFirstHit=-1;poolCueScratch=false;poolFoul=false;poolVX[0]=dx/len*power;poolVY[0]=dy/len*power;poolMoving=true;moves++;}
+  if(len>4){double power=std::min(14.0,len*0.12);for(int i=0;i<17;i++)poolShotPocketed[i]=false;poolFirstHit=-1;poolCueScratch=false;poolFoul=false;poolVX[0]=dx/len*power;poolVY[0]=dy/len*power;poolMoving=true;moves++;}
   InvalidateRect(hwndMain,nullptr,TRUE);return;
  }
  if(game==DISCPOOL){double dx=dragStart.x-x,dy=dragStart.y-y,len=hypot(dx,dy);if(len>4){double power=std::min(13.0,len*0.14);for(int i=0;i<13;i++)discShotPocketed[i]=false;discFoul=false;discVX[0]=dx/len*power;discVY[0]=dy/len*power;discMoving=true;moves++;}InvalidateRect(hwndMain,nullptr,TRUE);return;}
