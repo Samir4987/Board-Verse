@@ -36,6 +36,136 @@ static int ludoWinner=-1;
 static int snakePosition[4]={0,0,0,0};
 static int snakeWinner=-1;
 static const int snakeJumps[14][2]={{2,23},{8,34},{20,77},{32,68},{41,79},{74,92},{29,9},{38,15},{47,5},{53,33},{62,37},{86,54},{95,72},{97,58}};
+static POINT carromStriker{495,625};
+static double carromVX[20]={},carromVY[20]={};
+static bool carromMoving=false,carromShotPocketed=false,carromOwnPocketed=false;
+static int carromWinner=-1,carromQueenState=0,carromLastTeam=-1;
+static bool carromPocketed[19]={};
+static int carromTeamOfPlayer(int p){return p%2;}
+static int carromBoardX=245,carromBoardY=170,carromBoardSize=500;
+static int carromBaselineX(){return carromBoardX+carromBoardSize/2;}
+static int carromBaselineY(){return turn==0?carromBoardY+carromBoardSize-42:turn==1?carromBoardY+42:carromBoardY+carromBoardSize/2;}
+static void carromPlaceStriker(){
+ int side=turn%4;
+ if(side==0)carromStriker={carromBoardX+carromBoardSize/2,carromBoardY+carromBoardSize-42};
+ else if(side==1)carromStriker={carromBoardX+carromBoardSize/2,carromBoardY+42};
+ else if(side==2)carromStriker={carromBoardX+carromBoardSize-42,carromBoardY+carromBoardSize/2};
+ else carromStriker={carromBoardX+42,carromBoardY+carromBoardSize/2};
+}
+static void carromReset(){
+ ballCount=19;carromWinner=-1;carromQueenState=0;carromLastTeam=-1;
+ carromMoving=false;carromShotPocketed=false;carromOwnPocketed=false;
+ for(int i=0;i<20;i++)carromVX[i]=carromVY[i]=0;
+ for(int i=0;i<19;i++)carromPocketed[i]=false;
+ const double pi=3.14159265358979323846;
+ int cx=carromBoardX+carromBoardSize/2,cy=carromBoardY+carromBoardSize/2;
+ balls[18]={cx,cy};
+ int k=0;
+ for(int ring=1;ring<=2;ring++){
+  int count=ring==1?6:12;double radius=ring==1?22.0:44.0;
+  for(int j=0;j<count;j++){
+   double a=(2*pi*j/count)+(ring==2?pi/12:0);
+   balls[k++]={(LONG)(cx+cos(a)*radius),(LONG)(cy+sin(a)*radius)};
+  }
+ }
+ // Alternate the two coin colours around the rack; the queen is the red centre coin.
+ carromPlaceStriker();
+}
+static bool carromInsidePocket(double x,double y){
+ const double p=18.0;
+ int x1=carromBoardX+18,x2=carromBoardX+carromBoardSize-18;
+ int y1=carromBoardY+18,y2=carromBoardY+carromBoardSize-18;
+ return (hypot(x-x1,y-y1)<p)||(hypot(x-x2,y-y1)<p)||(hypot(x-x1,y-y2)<p)||(hypot(x-x2,y-y2)<p);
+}
+static void carromPocketCoin(int i){
+ if(i<0||i>=19||carromPocketed[i])return;
+ carromPocketed[i]=true;carromShotPocketed=true;
+ int team=carromTeamOfPlayer(turn);
+ if(i==18){carromQueenState=1;carromLastTeam=team;return;}
+ int coinTeam=i<9?0:1;
+ if(coinTeam==team){score[team]++;carromOwnPocketed=true;}
+ else score[coinTeam]++;
+ balls[i]={-1000,-1000};carromVX[i]=carromVY[i]=0;
+}
+static void carromRespotQueen(){
+ if(carromQueenState==1&&!carromOwnPocketed){
+  carromPocketed[18]=false;
+  balls[18]={carromBoardX+carromBoardSize/2,carromBoardY+carromBoardSize/2};
+  carromQueenState=0;carromLastTeam=-1;
+ }
+}
+static void carromFinishShot(){
+ if(carromQueenState==1&&carromLastTeam==carromTeamOfPlayer(turn)){
+  if(carromOwnPocketed)carromQueenState=2;
+  else carromRespotQueen();
+ }
+ int left[2]={0,0};
+ for(int i=0;i<18;i++)if(!carromPocketed[i])left[i<9?0:1]++;
+ if(left[0]==0||left[1]==0)carromWinner=left[0]==0?0:1;
+ bool keep=carromOwnPocketed||carromQueenState==2;
+ if(!keep&&carromWinner<0)turn=(turn+1)%((playerCount==1)?2:playerCount);
+ carromPlaceStriker();
+ InvalidateRect(hwndMain,nullptr,TRUE);
+}
+static void carromStep(){
+ if(!carromMoving)return;
+ const double left=carromBoardX+28,right=carromBoardX+carromBoardSize-28;
+ const double top=carromBoardY+28,bottom=carromBoardY+carromBoardSize-28;
+ bool moving=false;
+ for(int i=0;i<19;i++)if(!carromPocketed[i]){
+  balls[i].x+=(LONG)carromVX[i];balls[i].y+=(LONG)carromVY[i];
+  // Retain sub-pixel movement by applying rounded velocity after updating it below.
+  double nx=balls[i].x,ny=balls[i].y;
+  if(carromInsidePocket(nx,ny)){carromPocketCoin(i);continue;}
+  if(nx<left+9){balls[i].x=(LONG)(left+9);carromVX[i]=fabs(carromVX[i])*0.88;}
+  if(nx>right-9){balls[i].x=(LONG)(right-9);carromVX[i]=-fabs(carromVX[i])*0.88;}
+  if(ny<top+9){balls[i].y=(LONG)(top+9);carromVY[i]=fabs(carromVY[i])*0.88;}
+  if(ny>bottom-9){balls[i].y=(LONG)(bottom-9);carromVY[i]=-fabs(carromVY[i])*0.88;}
+  carromVX[i]*=0.992;carromVY[i]*=0.992;
+  if(fabs(carromVX[i])+fabs(carromVY[i])>0.08)moving=true;else carromVX[i]=carromVY[i]=0;
+ }
+ if(carromStriker.x>0){
+  carromStriker.x+=(LONG)carromVX[19];carromStriker.y+=(LONG)carromVY[19];
+  if(carromInsidePocket(carromStriker.x,carromStriker.y)){
+   carromStriker.x=-1000;carromVX[19]=carromVY[19]=0;score[1-carromTeamOfPlayer(turn)]++;
+  }else{
+   if(carromStriker.x<left+13){carromStriker.x=(LONG)(left+13);carromVX[19]=fabs(carromVX[19])*0.88;}
+   if(carromStriker.x>right-13){carromStriker.x=(LONG)(right-13);carromVX[19]=-fabs(carromVX[19])*0.88;}
+   if(carromStriker.y<top+13){carromStriker.y=(LONG)(top+13);carromVY[19]=fabs(carromVY[19])*0.88;}
+   if(carromStriker.y>bottom-13){carromStriker.y=(LONG)(bottom-13);carromVY[19]=-fabs(carromVY[19])*0.88;}
+   carromVX[19]*=0.992;carromVY[19]*=0.992;
+   if(fabs(carromVX[19])+fabs(carromVY[19])>0.08)moving=true;else carromVX[19]=carromVY[19]=0;
+  }
+ }
+ // Equal-mass coin collisions.
+ for(int i=0;i<19;i++)if(!carromPocketed[i])for(int j=i+1;j<19;j++)if(!carromPocketed[j]){
+  double dx=balls[j].x-balls[i].x,dy=balls[j].y-balls[i].y,d=hypot(dx,dy);
+  if(d>0&&d<18.0){double nx=dx/d,ny=dy/d,rel=(carromVX[i]-carromVX[j])*nx+(carromVY[i]-carromVY[j])*ny;
+   if(rel>0){carromVX[i]-=rel*nx;carromVY[i]-=rel*ny;carromVX[j]+=rel*nx;carromVY[j]+=rel*ny;}
+   double push=(18.0-d)/2.0;balls[i].x-=(LONG)(nx*push);balls[i].y-=(LONG)(ny*push);balls[j].x+=(LONG)(nx*push);balls[j].y+=(LONG)(ny*push);
+  }
+ }
+ // Striker-to-coin collisions.
+ if(carromStriker.x>0)for(int i=0;i<19;i++)if(!carromPocketed[i]){
+  double dx=balls[i].x-carromStriker.x,dy=balls[i].y-carromStriker.y,d=hypot(dx,dy);
+  if(d>0&&d<22.0){double nx=dx/d,ny=dy/d,rel=(carromVX[19]-carromVX[i])*nx+(carromVY[19]-carromVY[i])*ny;
+   if(rel>0){carromVX[19]-=rel*nx;carromVY[19]-=rel*ny;carromVX[i]+=rel*nx;carromVY[i]+=rel*ny;}
+   double push=(22.0-d)/2.0;carromStriker.x-=(LONG)(nx*push);carromStriker.y-=(LONG)(ny*push);balls[i].x+=(LONG)(nx*push);balls[i].y+=(LONG)(ny*push);
+  }
+ }
+ if(!moving){
+  carromMoving=false;
+  if(carromStriker.x<0){carromStriker={carromBoardX+carromBoardSize/2,carromBoardY+carromBoardSize/2};carromPlaceStriker();carromShotPocketed=false;carromOwnPocketed=false;turn=(turn+1)%((playerCount==1)?2:playerCount);}
+  else carromFinishShot();
+  if(playerCount==1&&turn==1&&carromWinner<0){ // lightweight computer turn
+   int target=-1;double best=1e9;
+   for(int i=0;i<18;i++)if(!carromPocketed[i]&&((i<9?0:1)==1)){double d=hypot((double)balls[i].x-carromStriker.x,(double)balls[i].y-carromStriker.y);if(d<best){best=d;target=i;}}
+   if(target>=0){double dx=balls[target].x-carromStriker.x,dy=balls[target].y-carromStriker.y,d=hypot(dx,dy);if(d>0){carromVX[19]=dx/d*8.0;carromVY[19]=dy/d*8.0;carromMoving=true;carromShotPocketed=false;carromOwnPocketed=false;}}
+  }
+ }
+ InvalidateRect(hwndMain,nullptr,FALSE);
+}
+
 static int snakePlayerTotal(){return playerCount==1?2:playerCount;}
 static int snakeResolve(int p){for(int i=0;i<14;i++)if(snakeJumps[i][0]==p)return snakeJumps[i][1];return p;}
 static void snakeRollForTurn(){if(snakeWinner>=0)return;dice=rand()%6+1;int next=snakePosition[turn]+dice;if(next<=100){snakePosition[turn]=snakeResolve(next);if(snakePosition[turn]==100)snakeWinner=turn;}moves++;if(dice!=6&&snakeWinner<0)turn=(turn+1)%snakePlayerTotal();InvalidateRect(hwndMain,nullptr,TRUE);}
@@ -261,7 +391,8 @@ void resetGame(Game g){
    else{int back[8]={2,3,4,5,6,4,3,2};if(y==0)board[y][x]=back[x]+6;if(y==1)board[y][x]=7;if(y==6)board[y][x]=1;if(y==7)board[y][x]=back[x];}
   }
  }
- if(g==POOL||g==CARROM||g==DISCPOOL){ballCount=(g==POOL?10:9);for(int i=0;i<ballCount;i++)balls[i]={500+(i%4)*23-(i/4)*10,280+(i/4)*24};}
+ if(g==CARROM){carromReset();}
+ if(g==POOL||g==DISCPOOL){ballCount=(g==POOL?10:9);for(int i=0;i<ballCount;i++)balls[i]={500+(i%4)*23-(i/4)*10,280+(i/4)*24};}
  InvalidateRect(hwndMain,nullptr,TRUE);
 }
 
@@ -591,12 +722,40 @@ void drawGame(HDC h){
   if(playerCount==3)text(h,36,476,L"Triangle: 3 home edges (prototype)",13,muted);
   if(playerCount==4)text(h,36,476,L"Cross: four 6x6 corners off (prototype)",13,muted);
  }else{
-  int x=250,y=220,w=500,hh=300;fill(h,x,y,w,hh,RGB(26,111,82));outline(h,x,y,w,hh,RGB(207,174,111),12);
-  if(game==POOL){for(int i=0;i<6;i++)circle(h,x+40+i*82,y+hh/2,10,RGB(18,18,20));circle(h,x+w-48,y+hh/2,14,RGB(8,8,8));}
-  else{circle(h,x+w/2,y+hh/2,62,RGB(24,24,24));circle(h,x+w/2,y+hh/2,54,RGB(219,195,153));}
-  for(int i=0;i<ballCount;i++){if(game==POOL)drawPoolBall(h,balls[i].x,balls[i].y,12,i);else{circle(h,balls[i].x+2,balls[i].y+3,game==CARROM?10:12,RGB(8,16,24));circle(h,balls[i].x,balls[i].y,game==CARROM?10:12,(i%2)?RGB(238,228,206):RGB(44,48,58));circle(h,balls[i].x-3,balls[i].y-3,3,RGB(255,255,255));}}
-  if(dragging){line(h,dragStart.x,dragStart.y,dragNow.x,dragNow.y,RGB(255,239,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
-  text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);text(h,36,285,L"Score: "+std::to_wstring(score[0])+L" - "+std::to_wstring(score[1]),16,muted);text(h,36,345,L"Drag backwards",15,muted);text(h,36,370,L"and release to shoot.",15,muted);text(h,36,425,L"Shots: "+std::to_wstring(moves),16,muted);
+  if(game==CARROM){
+   int x=carromBoardX,y=carromBoardY,w=carromBoardSize;
+   fill(h,x,y,w,w,RGB(191,139,82));outline(h,x,y,w,w,RGB(231,207,159),12);
+   fill(h,x+16,y+16,w-32,w-32,RGB(226,190,135));outline(h,x+27,y+27,w-54,w-54,RGB(104,67,43),2);
+   for(int p=0;p<4;p++){int cx=p==0?x+45:p==1?x+w-45:x+w/2,cy=p==2?y+45:p==3?y+w-45:y+w/2;
+    if(p<2){cy=p==0?y+45:y+w-45;cx=x+w/2;}else{cx=p==2?x+45:x+w-45;cy=y+w/2;}
+    circle(h,cx,cy,26,RGB(120,74,42));circle(h,cx,cy,19,RGB(20,22,25));
+   }
+   circle(h,x+w/2,y+w/2,54,RGB(190,139,86));circle(h,x+w/2,y+w/2,49,RGB(239,216,173));circle(h,x+w/2,y+w/2,2,RGB(116,76,46));
+   for(int side=0;side<4;side++){
+    if(side==0||side==1){int yy=side==0?y+72:y+w-72;line(h,x+80,yy,x+w-80,yy,RGB(139,77,51),2);circle(h,x+80,yy,5,RGB(139,77,51));circle(h,x+w-80,yy,5,RGB(139,77,51));}
+    else{int xx=side==2?x+72:x+w-72;line(h,xx,y+80,xx,y+w-80,RGB(139,77,51),2);circle(h,xx,y+80,5,RGB(139,77,51));circle(h,xx,y+w-80,5,RGB(139,77,51));}
+   }
+   for(int i=0;i<19;i++)if(!carromPocketed[i]){
+    COLORREF co=i==18?RGB(194,45,54):(i<9?RGB(241,231,208):RGB(39,43,51));
+    circle(h,balls[i].x+2,balls[i].y+3,10,RGB(81,54,34));circle(h,balls[i].x,balls[i].y,9,co);circle(h,balls[i].x-3,balls[i].y-3,3,RGB(255,255,255));
+   }
+   if(carromStriker.x>0){circle(h,carromStriker.x+2,carromStriker.y+3,15,RGB(76,50,31));circle(h,carromStriker.x,carromStriker.y,13,RGB(236,191,91));circle(h,carromStriker.x,carromStriker.y,7,RGB(245,229,190));}
+   if(dragging){line(h,dragStart.x,dragStart.y,dragNow.x,dragNow.y,RGB(255,247,188),3);circle(h,dragNow.x,dragNow.y,5,ink);}
+   text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);
+   text(h,36,285,L"Team 1: "+std::to_wstring(score[0]),16,RGB(244,231,204),true);
+   text(h,36,312,L"Team 2: "+std::to_wstring(score[1]),16,RGB(70,76,88),true);
+   text(h,36,355,L"Pull back from",14,muted);text(h,36,378,L"the striker, then",14,muted);text(h,36,401,L"release to shoot.",14,muted);
+   text(h,36,445,L"Coins left: "+std::to_wstring((int)(std::count(carromPocketed,carromPocketed+9,false)))+L" / "+std::to_wstring((int)(std::count(carromPocketed+9,carromPocketed+18,false))),13,muted);
+   text(h,36,478,L"Shots: "+std::to_wstring(moves),14,muted);
+   if(carromQueenState==2)text(h,36,515,L"QUEEN COVERED",13,RGB(255,205,120),true);
+   if(carromWinner>=0)pixelTitle(h,36,555,L"TEAM "+std::to_wstring(carromWinner+1)+L" WINS!",18,RGB(255,218,120));
+  }else{
+   int x=250,y=220,w=500,hh=300;fill(h,x,y,w,hh,RGB(26,111,82));outline(h,x,y,w,hh,RGB(207,174,111),12);
+   if(game==POOL){for(int i=0;i<6;i++)circle(h,x+40+i*82,y+hh/2,10,RGB(18,18,20));circle(h,x+w-48,y+hh/2,14,RGB(8,8,8));}
+   for(int i=0;i<ballCount;i++)if(game==POOL)drawPoolBall(h,balls[i].x,balls[i].y,12,i);
+   if(dragging){line(h,dragStart.x,dragStart.y,dragNow.x,dragNow.y,RGB(255,239,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
+   text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);text(h,36,285,L"Score: "+std::to_wstring(score[0])+L" - "+std::to_wstring(score[1]),16,muted);text(h,36,345,L"Drag backwards",15,muted);text(h,36,370,L"and release to shoot.",15,muted);text(h,36,425,L"Shots: "+std::to_wstring(moves),16,muted);
+  }
  }
  if(game==CHECKERS&&checkWinner>=0)text(h,36,555,L"PLAYER "+std::to_wstring(checkWinner+1)+L" WINS!",20,RGB(255,218,120),true);
  if(game==CHESS&&chessWinner>=0)text(h,36,555,L"CHECKMATE - PLAYER "+std::to_wstring(chessWinner+1)+L" WINS!",18,RGB(255,218,120),true);
@@ -671,13 +830,25 @@ void mouseDown(int x,int y){
   else{int sr=selected/boardSize,sc=selected%boardSize;if(sr!=r||sc!=c){board[r][c]=board[sr][sc];board[sr][sc]=0;turn=(turn+1)%playerCount;moves++;aiTurn();}selected=-1;}
   InvalidateRect(hwndMain,nullptr,TRUE);return;
  }
+ if(game==CARROM){
+  if(carromMoving||carromWinner>=0||carromStriker.x<0)return;
+  if(hypot((double)x-carromStriker.x,(double)y-carromStriker.y)<=22){dragging=true;dragStart=carromStriker;dragNow={x,y};SetCapture(hwndMain);}
+  return;
+ }
  if(x>=250&&x<=750&&y>=220&&y<=520){dragging=true;dragStart={x,y};dragNow=dragStart;SetCapture(hwndMain);}
 }
-void mouseUp(int x,int y){if(dragging){dragging=false;ReleaseCapture();int dx=dragStart.x-x,dy=dragStart.y-y;for(int i=0;i<ballCount;i++){balls[i].x+=dx/5+(rand()%9-4);balls[i].y+=dy/5+(rand()%9-4);}score[turn]++;moves++;turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);}}
+void mouseUp(int x,int y){if(dragging){dragging=false;ReleaseCapture();
+ if(game==CARROM){
+  double dx=dragStart.x-x,dy=dragStart.y-y,len=hypot(dx,dy);
+  if(len>4){double power=std::min(16.0,len*0.16);carromVX[19]=dx/len*power;carromVY[19]=dy/len*power;carromMoving=true;carromShotPocketed=false;carromOwnPocketed=false;moves++;}
+  InvalidateRect(hwndMain,nullptr,TRUE);return;
+ }
+ int dx=dragStart.x-x,dy=dragStart.y-y;for(int i=0;i<ballCount;i++){balls[i].x+=dx/5+(rand()%9-4);balls[i].y+=dy/5+(rand()%9-4);}score[turn]++;moves++;turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);
+}}
 LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
  switch(m){
  case WM_PAINT:paint();return 0;
- case WM_TIMER:animationFrame++;InvalidateRect(w,nullptr,FALSE);return 0;
+ case WM_TIMER:animationFrame++;if(game==CARROM)carromStep();InvalidateRect(w,nullptr,FALSE);return 0;
  case WM_POINTERDOWN:case WM_POINTERUPDATE:case WM_POINTERUP:{
   POINTER_INFO pi{};
   if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&pi)){
@@ -699,5 +870,5 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
  srand((unsigned)time(nullptr));WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
  hwndMain=CreateWindowExW(0,wc.lpszClassName,L"BOARDVERSE - 2D Board Game Collection",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1020,750,nullptr,nullptr,inst,nullptr);
- if(!hwndMain)return 1;SetTimer(hwndMain,1,180,nullptr);startMusic(MENU);ShowWindow(hwndMain,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
+ if(!hwndMain)return 1;SetTimer(hwndMain,1,16,nullptr);startMusic(MENU);ShowWindow(hwndMain,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
