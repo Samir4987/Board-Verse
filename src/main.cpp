@@ -223,6 +223,7 @@ void setupLargeBoard(){
 void resetGame(Game g){
  game=g;startMusic(g);turn=0;dice=1;selected=-1;moves=0;checkWinner=-1;checkChain=false;chessWinner=-1;chessDraw=0;castleWK=castleWQ=castleBK=castleBQ=true;epRow=epCol=-1;
  for(int &v:score)v=0;for(int &v:token)v=0;
+ for(auto &p:ludoProgress)for(int &v:p)v=-1;ludoHasRolled=false;ludoWinner=-1;
  for(auto &row:board)for(int &v:row)v=0;
  boardSize=(g==CHECKERS||g==CHESS)?((playerCount>=3)?24:8):8;
  cellSize=(boardSize==24)?19:62;boardX=(boardSize==24)?275:290;boardY=200;
@@ -241,6 +242,19 @@ void resetGame(Game g){
 struct ChessMove { int fr,fc,tr,tc; bool ep,castle; };
 static bool castleWK=true,castleWQ=true,castleBK=true,castleBQ=true;
 static int epRow=-1,epCol=-1,chessWinner=-1,chessDraw=0;
+
+static int ludoProgress[4][4];
+static bool ludoHasRolled=false;
+static int ludoWinner=-1;
+static const int ludoPath[52][2]={
+ {1,1},{1,2},{1,3},{1,4},{1,5},{1,6},{1,7},{1,8},{1,9},{1,10},{1,11},{1,12},{1,13},
+ {2,13},{3,13},{4,13},{5,13},{6,13},{7,13},{8,13},{9,13},{10,13},{11,13},{12,13},{13,13},{14,13},
+ {13,12},{13,11},{13,10},{13,9},{13,8},{13,7},{13,6},{13,5},{13,4},{13,3},{13,2},{13,1},{13,0},
+ {12,0},{11,0},{10,0},{9,0},{8,0},{7,0},{6,0},{5,0},{4,0},{3,0},{2,0},{1,0},{0,0}
+};
+static const int ludoStart[4]={0,13,26,39};
+static const int ludoSafe[8]={0,6,13,19,26,32,39,45};
+static const COLORREF ludoColors[4]={RGB(218,86,86),RGB(85,143,218),RGB(85,177,125),RGB(235,190,75)};
 static int chessOwner(int v){return v?((v-1)/6):-1;}
 static int chessType(int v){return v?(v-1)%6+1:0;}
 static bool inside8(int r,int c){return r>=0&&r<8&&c>=0&&c<8;}
@@ -410,10 +424,31 @@ static void runCheckersAI(){
  InvalidateRect(hwndMain,nullptr,TRUE);
 }
 
+void ludoAI(){
+ if(!aiEnabled||playerCount!=1||turn!=1||ludoWinner>=0)return;
+ dice=rand()%6+1;ludoHasRolled=true;
+ std::vector<int> choices;
+ for(int k=0;k<4;k++){int pr=ludoProgress[turn][k];if((pr<0&&dice==6)||(pr>=0&&pr<58&&pr+dice<=58))choices.push_back(k);}
+ if(choices.empty()){ludoHasRolled=false;turn=0;InvalidateRect(hwndMain,nullptr,TRUE);return;}
+ // Prefer a capture, then a token nearer home, otherwise choose a legal token.
+ int chosen=choices[rand()%choices.size()],best=-1;
+ for(int k:choices){int pr=ludoProgress[turn][k];if(pr<0){chosen=k;break;}
+  int idx=(ludoStart[turn]+pr+dice)%52;bool safe=false;for(int z=0;z<8;z++)if(idx==ludoSafe[z])safe=true;
+  if(!safe)for(int p=0;p<playerCount;p++)if(p!=turn)for(int q=0;q<4;q++)if(ludoProgress[p][q]>=0&&ludoProgress[p][q]<52&&(ludoStart[p]+ludoProgress[p][q])%52==idx)best=k;
+ }
+ if(best>=0)chosen=best;
+ int &pr=ludoProgress[turn][chosen];if(pr<0)pr=0;else pr+=dice;
+ if(pr<52){int idx=(ludoStart[turn]+pr)%52;bool safe=false;for(int z=0;z<8;z++)if(idx==ludoSafe[z])safe=true;
+  if(!safe)for(int p=0;p<playerCount;p++)if(p!=turn)for(int k=0;k<4;k++)if(ludoProgress[p][k]>=0&&ludoProgress[p][k]<52&&(ludoStart[p]+ludoProgress[p][k])%52==idx)ludoProgress[p][k]=-1;
+ }
+ moves++;int done=0;for(int k=0;k<4;k++)if(ludoProgress[turn][k]==58)done++;if(done==4)ludoWinner=turn;
+ bool extra=(dice==6||pr==58);ludoHasRolled=false;if(!extra&&ludoWinner<0)turn=0;
+ InvalidateRect(hwndMain,nullptr,TRUE);
+}
 void aiTurn(){
  if(!aiEnabled||playerCount!=1||turn!=1)return;
  if(game==CHECKERS){runCheckersAI();return;}if(game==CHESS){chessAI();return;}
- if(game==LUDO){dice=rand()%6+1;moves++;if(dice==6)score[1]++;turn=0;}
+ if(game==LUDO){ludoAI();return;}
  else if(game==SNAKES){dice=rand()%6+1;moves+=dice;if(moves>=99)moves=0;turn=0;}
  else if(game==CHECKERS||game==CHESS){
   std::vector<POINT> from,to;
@@ -449,7 +484,54 @@ void drawGame(HDC h){
  if(game==SNAKES){
   int x0=300,y0=205,sz=54;for(int r=0;r<10;r++)for(int c=0;c<10;c++){int n=(r%2==0)?(r*10+c+1):(r*10+10-c);int x=x0+c*sz,y=y0+(9-r)*sz;fill(h,x,y,sz,sz,((r+c)&1)?RGB(42,112,99):RGB(47,68,92));outline(h,x,y,sz,sz,bg,1);text(h,x+5,y+5,std::to_wstring(n),12,ink);}line(h,x0+80,y0+470,x0+280,y0+280,RGB(239,183,85),7);line(h,x0+420,y0+480,x0+220,y0+150,RGB(225,102,112),7);circle(h,x0+25+(moves%10)*52,y0+470-(moves/10)*52,9,RGB(250,218,98));text(h,36,230,L"Dice",18,accent,true);drawDice(h,42,266,58,dice);text(h,36,340,L"Moves: "+std::to_wstring(moves),16,muted);
  }else if(game==LUDO){
-  int x=330,y=210;fill(h,x,y,340,340,RGB(239,232,207));outline(h,x,y,340,340,ink,3);fill(h,x,y,140,140,RGB(218,86,86));fill(h,x+200,y,140,140,RGB(85,143,218));fill(h,x,y+200,140,140,RGB(85,177,125));fill(h,x+200,y+200,140,140,RGB(235,190,75));for(int i=0;i<4;i++){drawPixelPawn(h,x+35+(i%2)*65,y+35+(i/2)*65,12,RGB(218,86,86));drawPixelPawn(h,x+235+(i%2)*65,y+35+(i/2)*65,12,RGB(85,143,218));drawPixelPawn(h,x+35+(i%2)*65,y+235+(i/2)*65,12,RGB(85,177,125));drawPixelPawn(h,x+235+(i%2)*65,y+235+(i/2)*65,12,RGB(235,190,75));}text(h,36,240,L"Dice",18,accent,true);drawDice(h,42,274,58,dice);text(h,36,345,L"Turn: Player "+std::to_wstring(turn+1),16,muted);text(h,36,375,L"Moves: "+std::to_wstring(moves),16,muted);text(h,36,430,L"Prototype: roll, then click",14,muted);
+  int ox=300,oy=190,cs=29;
+  // Four coloured home yards and a cross-shaped finish area.
+  fill(h,ox,oy,15*cs,15*cs,RGB(231,225,202));
+  fill(h,ox+cs,oy+cs,5*cs,5*cs,ludoColors[0]);
+  fill(h,ox+9*cs,oy+cs,5*cs,5*cs,ludoColors[1]);
+  fill(h,ox+cs,oy+9*cs,5*cs,5*cs,ludoColors[2]);
+  fill(h,ox+9*cs,oy+9*cs,5*cs,5*cs,ludoColors[3]);
+  for(int p=0;p<4;p++){
+   int bx=ox+(p==1||p==3?9:1)*cs,by=oy+(p>=2?9:1)*cs;
+   pixelPanel(h,bx+cs,by+cs,3*cs,3*cs);
+   for(int k=0;k<4;k++){int tx=bx+cs+(k%2)*2*cs+cs/2,ty=by+cs+(k/2)*2*cs+cs/2;
+    circle(h,tx,ty,cs/2+2,RGB(22,31,43));circle(h,tx,ty,cs/2-2,RGB(245,238,215));
+   }
+  }
+  for(int i=0;i<52;i++){int r=ludoPath[i][0],c=ludoPath[i][1];int sx=ox+c*cs,sy=oy+r*cs;
+   fill(h,sx,sy,cs,cs,RGB(248,244,226));outline(h,sx,sy,cs,cs,RGB(75,83,91),1);
+   if(i==0||i==13||i==26||i==39){fill(h,sx+3,sy+3,cs-6,cs-6,ludoColors[i/13]);}
+   for(int z=0;z<8;z++)if(i==ludoSafe[z]){circle(h,sx+cs/2,sy+cs/2,5,RGB(222,180,74));}
+  }
+  for(int p=0;p<4;p++)for(int k=0;k<6;k++){
+   int r=7,c=7;
+   if(p==0){r=2+k;c=7;}else if(p==1){r=7;c=12-k;}else if(p==2){r=12-k;c=7;}else{r=7;c=2+k;}
+   fill(h,ox+c*cs,oy+r*cs,cs,cs,ludoColors[p]);outline(h,ox+c*cs,oy+r*cs,cs,cs,RGB(76,83,91),1);
+  }
+  // Goal centre.
+  POINT tri[4]={{ox+7*cs,oy+7*cs},{ox+7*cs,oy+8*cs},{ox+8*cs,oy+7*cs},{ox+7*cs,oy+7*cs}};
+  fill(h,ox+7*cs,oy+7*cs,cs,cs,RGB(72,83,94));outline(h,ox+7*cs,oy+7*cs,cs,cs,RGB(248,244,226),2);
+  for(int p=0;p<playerCount;p++)for(int k=0;k<4;k++){
+   int pr=ludoProgress[p][k],r,c;
+   if(pr<0){int bx=(p==1||p==3?10:2),by=(p>=2?10:2);c=bx+(k%2)*2;r=by+(k/2)*2;}
+   else if(pr<52){int idx=(ludoStart[p]+pr)%52;r=ludoPath[idx][0];c=ludoPath[idx][1];}
+   else if(pr<58){if(p==0){r=2+(pr-52);c=7;}else if(p==1){r=7;c=12-(pr-52);}else if(p==2){r=12-(pr-52);c=7;}else{r=7;c=2+(pr-52);}}
+   else{r=7;c=7;}
+   int px=ox+c*cs+cs/2,py=oy+r*cs+cs/2;
+   int stack=0;for(int q=0;q<k;q++)if(ludoProgress[p][q]==pr&&pr>=0)stack++;
+   circle(h,px+2,py+3,cs/2-2,RGB(24,31,41));circle(h,px,py,cs/2-3,ludoColors[p]);circle(h,px-3,py-4,4,RGB(255,255,255));
+   if(pr==58){pixelTitle(h,px-5,py-8,L"★",13,RGB(255,245,193));}
+   if(selected==p*4+k){outline(h,px-cs/2+1,py-cs/2+1,cs-2,cs-2,RGB(255,246,155),3);}
+  }
+  pixelPanel(h,34,218,220,290);
+  text(h,50,237,L"Dice",17,accent,true);drawDice(h,50,270,60,dice);
+  text(h,50,350,L"Turn: Player "+std::to_wstring(turn+1),16,ink,true);
+  text(h,50,382,ludoHasRolled?L"Choose a token":L"Click dice to roll",14,muted);
+  text(h,50,416,L"Rolled: "+std::to_wstring(dice),14,muted);
+  text(h,50,450,L"Moves: "+std::to_wstring(moves),14,muted);
+  text(h,50,480,L"Six to leave yard",13,muted);
+  if(ludoWinner>=0)pixelTitle(h,50,535,L"PLAYER "+std::to_wstring(ludoWinner+1)+L" WINS!",18,RGB(255,218,120));
+fill(h,x,y,340,340,RGB(239,232,207));outline(h,x,y,340,340,ink,3);fill(h,x,y,140,140,RGB(218,86,86));fill(h,x+200,y,140,140,RGB(85,143,218));fill(h,x,y+200,140,140,RGB(85,177,125));fill(h,x+200,y+200,140,140,RGB(235,190,75));for(int i=0;i<4;i++){drawPixelPawn(h,x+35+(i%2)*65,y+35+(i/2)*65,12,RGB(218,86,86));drawPixelPawn(h,x+235+(i%2)*65,y+35+(i/2)*65,12,RGB(85,143,218));drawPixelPawn(h,x+35+(i%2)*65,y+235+(i/2)*65,12,RGB(85,177,125));drawPixelPawn(h,x+235+(i%2)*65,y+235+(i/2)*65,12,RGB(235,190,75));}text(h,36,240,L"Dice",18,accent,true);drawDice(h,42,274,58,dice);text(h,36,345,L"Turn: Player "+std::to_wstring(turn+1),16,muted);text(h,36,375,L"Moves: "+std::to_wstring(moves),16,muted);text(h,36,430,L"Prototype: roll, then click",14,muted);
  }else if(game==CHECKERS||game==CHESS){
   int n=boardSize,cs=cellSize,x=boardX,y=boardY;
   for(int r=0;r<n;r++)for(int c=0;c<n;c++){
@@ -495,7 +577,40 @@ void mouseDown(int x,int y){
   if(x>=650&&x<=970&&y>=153&&y<=195){playerCount++;if(playerCount>4)playerCount=1;aiEnabled=(playerCount==1);InvalidateRect(hwndMain,nullptr,TRUE);return;}
   for(int i=0;i<7;i++){int col=i%3,row=i/3,xx=36+col*310,yy=215+row*145;if(x>=xx&&x<=xx+282&&y>=yy&&y<=yy+116){resetGame((Game)(i+1));return;}}return;
  }
- if(game==SNAKES||game==LUDO){dice=rand()%6+1;if(game==SNAKES){moves+=dice;if(moves>=99)moves=0;}else{moves++;if(dice==6)score[turn]++;}turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);return;}
+ if(game==SNAKES){dice=rand()%6+1;moves+=dice;if(moves>=99)moves=0;turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);return;}
+ if(game==LUDO){
+  if(ludoWinner>=0)return;
+  if(x>=42&&x<=112&&y>=270&&y<=340&&!ludoHasRolled){
+   dice=rand()%6+1;ludoHasRolled=true;selected=-1;
+   bool any=false;for(int k=0;k<4;k++){int pr=ludoProgress[turn][k];if((pr<0&&dice==6)||(pr>=0&&pr<58&&pr+dice<=58))any=true;}
+   if(!any){ludoHasRolled=false;turn=(turn+1)%playerCount;aiTurn();}
+   InvalidateRect(hwndMain,nullptr,TRUE);return;
+  }
+  if(ludoHasRolled){
+   int ox=300,oy=190,cs=29,chosen=-1;
+   for(int k=0;k<4;k++){int pr=ludoProgress[turn][k],r,c;
+    if(pr<0){int bx=(turn==1||turn==3?10:2),by=(turn>=2?10:2);c=bx+(k%2)*2;r=by+(k/2)*2;}
+    else if(pr<52){int idx=(ludoStart[turn]+pr)%52;r=ludoPath[idx][0];c=ludoPath[idx][1];}
+    else if(pr<58){if(turn==0){r=2+(pr-52);c=7;}else if(turn==1){r=7;c=12-(pr-52);}else if(turn==2){r=12-(pr-52);c=7;}else{r=7;c=2+(pr-52);}}
+    else{r=7;c=7;}
+    int px=ox+c*cs+cs/2,py=oy+r*cs+cs/2;
+    if(abs(x-px)<=cs/2+4&&abs(y-py)<=cs/2+4&&((pr<0&&dice==6)||(pr>=0&&pr<58&&pr+dice<=58)))chosen=k;
+   }
+   if(chosen>=0){
+    int &pr=ludoProgress[turn][chosen];if(pr<0)pr=0;else pr+=dice;
+    if(pr<52){int idx=(ludoStart[turn]+pr)%52;bool safe=false;for(int z=0;z<8;z++)if(idx==ludoSafe[z])safe=true;
+     if(!safe)for(int p=0;p<playerCount;p++)if(p!=turn)for(int k=0;k<4;k++)if(ludoProgress[p][k]>=0&&ludoProgress[p][k]<52&&(ludoStart[p]+ludoProgress[p][k])%52==idx)ludoProgress[p][k]=-1;
+    }
+    moves++;int done=0;for(int k=0;k<4;k++)if(ludoProgress[turn][k]==58)done++;
+    if(done==4)ludoWinner=turn;
+    bool extra=(dice==6||pr==58);
+    ludoHasRolled=false;selected=-1;if(!extra&&ludoWinner<0)turn=(turn+1)%playerCount;
+    aiTurn();
+   }
+   InvalidateRect(hwndMain,nullptr,TRUE);return;
+  }
+  return;
+ }
  if(game==CHECKERS && playerCount<=2){
   if(checkWinner>=0)return;
   int c=(x-boardX)/cellSize,r=(y-boardY)/cellSize;
