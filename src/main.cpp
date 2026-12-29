@@ -443,7 +443,7 @@ void ludoAI(){
  }
  moves++;int done=0;for(int k=0;k<4;k++)if(ludoProgress[turn][k]==58)done++;if(done==4)ludoWinner=turn;
  bool extra=(dice==6||pr==58);ludoHasRolled=false;if(!extra&&ludoWinner<0)turn=0;
- InvalidateRect(hwndMain,nullptr,TRUE);
+ InvalidateRect(hwndMain,nullptr,TRUE);if(extra&&ludoWinner<0)ludoAI();
 }
 void aiTurn(){
  if(!aiEnabled||playerCount!=1||turn!=1)return;
@@ -599,12 +599,12 @@ void mouseDown(int x,int y){
    if(chosen>=0){
     int &pr=ludoProgress[turn][chosen];if(pr<0)pr=0;else pr+=dice;
     if(pr<52){int idx=(ludoStart[turn]+pr)%52;bool safe=false;for(int z=0;z<8;z++)if(idx==ludoSafe[z])safe=true;
-     if(!safe)for(int p=0;p<playerCount;p++)if(p!=turn)for(int k=0;k<4;k++)if(ludoProgress[p][k]>=0&&ludoProgress[p][k]<52&&(ludoStart[p]+ludoProgress[p][k])%52==idx)ludoProgress[p][k]=-1;
+     if(!safe)for(int p=0;p<ludoPlayerTotal();p++)if(p!=turn)for(int k=0;k<4;k++)if(ludoProgress[p][k]>=0&&ludoProgress[p][k]<52&&(ludoStart[p]+ludoProgress[p][k])%52==idx)ludoProgress[p][k]=-1;
     }
     moves++;int done=0;for(int k=0;k<4;k++)if(ludoProgress[turn][k]==58)done++;
     if(done==4)ludoWinner=turn;
     bool extra=(dice==6||pr==58);
-    ludoHasRolled=false;selected=-1;if(!extra&&ludoWinner<0)turn=(turn+1)%playerCount;
+    ludoHasRolled=false;selected=-1;if(!extra&&ludoWinner<0)turn=(turn+1)%ludoPlayerTotal();
     aiTurn();
    }
    InvalidateRect(hwndMain,nullptr,TRUE);return;
