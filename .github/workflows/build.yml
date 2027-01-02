@@ -15,6 +15,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Run automated seven-game contract tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+
       - name: Install 32-bit MinGW cross-compiler
         run: |
           sudo apt-get update
