@@ -134,5 +134,20 @@ class BoardVerseContracts(unittest.TestCase):
         self.assertIn("if(board[r][c]&&chessOwner(board[r][c])==turn)selected=r*8+c;", SOURCE)
         self.assertIn("if(board[r][c]&&((board[r][c]-1)/2)==turn)selected=r*8+c;", SOURCE)
 
+    def test_window_uses_a_persistent_double_buffer_for_painting(self):
+        for marker in ("static HDC backBufferDC", "CreateCompatibleBitmap",
+                       "ensureBackBuffer(target,width,height)",
+                       "BitBlt(target,0,0,width,height,backBufferDC,0,0,SRCCOPY)",
+                       "releaseBackBuffer();"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, SOURCE)
+
+    def test_paint_composes_scene_offscreen_before_presenting(self):
+        start = SOURCE.index("void paint(){")
+        end = SOURCE.index("static bool largeMoveLegal", start)
+        paint_code = SOURCE[start:end]
+        self.assertLess(paint_code.index("pixelBackdrop(backBufferDC"), paint_code.index("BitBlt("))
+        self.assertIn("pixelBackdrop(target", paint_code)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

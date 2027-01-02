@@ -79,6 +79,12 @@ static bool pictureComInitialized=false;
 static std::vector<std::unique_ptr<PictureAsset>> pictureLibrary;
 static int piecePicture[24][24]={}; // 0 = built-in sprite; otherwise pictureLibrary index + 1.
 static const size_t MAX_PICTURE_LIBRARY=96;
+
+// Persistent off-screen frame buffer for flicker-free presentation.
+static HDC backBufferDC=nullptr;
+static HBITMAP backBufferBitmap=nullptr;
+static HGDIOBJ backBufferPreviousBitmap=nullptr;
+static int backBufferWidth=0,backBufferHeight=0;
 static int carromTeamOfPlayer(int p){return playerCount==3?p:p%2;}
 static int carromCoinTeam(int i){return playerCount==3?i/6:(i<9?0:1);}
 static int carromBoardX=245,carromBoardY=170,carromBoardSize=500;
@@ -288,6 +294,28 @@ void text(HDC h,int x,int y,const std::wstring&s,int size=20,COLORREF c=ink,bool
 void circle(HDC h,int x,int y,int r,COLORREF c){HBRUSH b=CreateSolidBrush(c);HPEN p=CreatePen(PS_SOLID,1,c);auto ob=SelectObject(h,b);auto op=SelectObject(h,p);Ellipse(h,x-r,y-r,x+r,y+r);SelectObject(h,ob);SelectObject(h,op);DeleteObject(b);DeleteObject(p);}
 void line(HDC h,int x1,int y1,int x2,int y2,COLORREF c,int width=2){HPEN p=CreatePen(PS_SOLID,width,c);auto o=SelectObject(h,p);MoveToEx(h,x1,y1,nullptr);LineTo(h,x2,y2);SelectObject(h,o);DeleteObject(p);}
 COLORREF shade(COLORREF c,int d){return RGB(std::clamp(GetRValue(c)+d,0,255),std::clamp(GetGValue(c)+d,0,255),std::clamp(GetBValue(c)+d,0,255));}
+
+static void releaseBackBuffer(){
+ if(backBufferDC){
+  if(backBufferPreviousBitmap)SelectObject(backBufferDC,backBufferPreviousBitmap);
+  DeleteDC(backBufferDC);
+ }
+ if(backBufferBitmap)DeleteObject(backBufferBitmap);
+ backBufferDC=nullptr;backBufferBitmap=nullptr;backBufferPreviousBitmap=nullptr;
+ backBufferWidth=backBufferHeight=0;
+}
+static bool ensureBackBuffer(HDC reference,int width,int height){
+ if(width<=0||height<=0)return false;
+ if(backBufferDC&&backBufferBitmap&&backBufferWidth==width&&backBufferHeight==height)return true;
+ releaseBackBuffer();
+ HDC dc=CreateCompatibleDC(reference);if(!dc)return false;
+ HBITMAP bitmap=CreateCompatibleBitmap(reference,width,height);
+ if(!bitmap){DeleteDC(dc);return false;}
+ HGDIOBJ previous=SelectObject(dc,bitmap);
+ if(!previous||previous==HGDI_ERROR){DeleteObject(bitmap);DeleteDC(dc);return false;}
+ backBufferDC=dc;backBufferBitmap=bitmap;backBufferPreviousBitmap=previous;
+ backBufferWidth=width;backBufferHeight=height;return true;
+}
 
 static bool initPictureSystem(){
  HRESULT initHr=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
@@ -1179,7 +1207,21 @@ void drawGame(HDC h){
  if(game==CHESS&&chessWinner<0&&!chessDraw&&kingInCheck(turn))text(h,36,555,L"CHECK!",18,RGB(255,120,120),true);
  text(h,36,620,L"R = restart     ESC = game room     M = music on/off     Click / drag",14,muted);
 }
-void paint(){PAINTSTRUCT ps;HDC h=BeginPaint(hwndMain,&ps);RECT rc;GetClientRect(hwndMain,&rc);pixelBackdrop(h,rc.right,rc.bottom);if(game==MENU)drawMenu(h);else drawGame(h);EndPaint(hwndMain,&ps);}
+void paint(){
+ PAINTSTRUCT ps;HDC target=BeginPaint(hwndMain,&ps);
+ RECT rc{};GetClientRect(hwndMain,&rc);
+ const int width=rc.right-rc.left,height=rc.bottom-rc.top;
+ if(ensureBackBuffer(target,width,height)){
+  pixelBackdrop(backBufferDC,width,height);
+  if(game==MENU)drawMenu(backBufferDC);else drawGame(backBufferDC);
+  BitBlt(target,0,0,width,height,backBufferDC,0,0,SRCCOPY);
+ }else{
+  // Low-memory fallback still paints correctly, though without flicker protection.
+  pixelBackdrop(target,width,height);
+  if(game==MENU)drawMenu(target);else drawGame(target);
+ }
+ EndPaint(hwndMain,&ps);
+}
 static bool largeMoveLegal(int sr,int sc,int r,int c){
  if(sr<0||sc<0||r<0||c<0||sr>=24||sc>=24||r>=24||c>=24||!activeCell(sr,sc)||!activeCell(r,c))return false;
  int piece=board[sr][sc],dest=board[r][c];if(!piece)return false;
@@ -1349,7 +1391,7 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
  case WM_MOUSEMOVE:if(dragging){dragNow={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};InvalidateRect(w,nullptr,FALSE);}return 0;
  case WM_LBUTTONUP:mouseUp(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;
  case WM_KEYDOWN:if(wp==VK_ESCAPE){game=MENU;startMusic(MENU);InvalidateRect(w,nullptr,FALSE);}else if(wp=='R'&&game!=MENU)resetGame(game);else if(wp=='M'){musicEnabled=!musicEnabled;if(musicEnabled)startMusic(game);else stopMusic();InvalidateRect(w,nullptr,FALSE);}return 0;
- case WM_DESTROY:stopMusic();KillTimer(w,1);shutdownPictureSystem();PostQuitMessage(0);return 0;
+ case WM_DESTROY:stopMusic();KillTimer(w,1);releaseBackBuffer();shutdownPictureSystem();PostQuitMessage(0);return 0;
  }
  return DefWindowProcW(w,m,wp,lp);
 }
