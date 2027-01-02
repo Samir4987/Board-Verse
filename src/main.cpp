@@ -1037,17 +1037,17 @@ static bool largeMoveLegal(int sr,int sc,int r,int c){
   int fr=0,fc=0;
   if(playerCount==4){if(owner==0)fr=1;else if(owner==1)fc=-1;else if(owner==2)fr=-1;else fc=1;}
   else{if(owner==0)fr=1;else if(owner==1){fr=1;fc=1;}else{fr=1;fc=-1;}}
-  if(type==2){if(ar!=ac)return false;}
-  else if(dr==fr&&dc==fc&&!dest)return true;
-  else if(dr==2*fr&&dc==2*fc&&dest==0){int mr=sr+fr,mc=sc+fc;return board[mr][mc]&&((game==CHECKERS?(board[mr][mc]-1)/2:(board[mr][mc]-1)/6)!=owner);}
-  else return false;
+  if(type==2){if(ar!=ac)return false;int steps=ar,rr=(dr>0)-(dr<0),cc=(dc>0)-(dc<0);for(int k=1;k<steps;k++)if(board[sr+rr*k][sc+cc*k])return false;return true;}
+  if(dr==fr&&dc==fc&&!dest)return true;
+  if(dr==2*fr&&dc==2*fc&&!dest){int mr=sr+fr,mc=sc+fc;return board[mr][mc]&&((board[mr][mc]-1)/2)!=owner;}
+  return false;
  }else{
   if(type==1){
    int fr=0,fc=0;
    if(playerCount==4){if(owner==0)fr=1;else if(owner==1)fc=-1;else if(owner==2)fr=-1;else fc=1;}
    else{if(owner==0)fr=1;else if(owner==1){fr=1;fc=1;}else{fr=1;fc=-1;}}
    if(dr==fr&&dc==fc)return !dest;
-   if(dr==fr&&dc==2*fc&&!dest&&!board[sr+fr][sc+fc])return true;
+   if(dr==2*fr&&dc==2*fc&&!dest&&!board[sr+fr][sc+fc])return true;
    if(dr==fr&&abs(dc-fc)==1)return dest!=0;
    return false;
   }
