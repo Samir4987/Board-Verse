@@ -116,7 +116,7 @@ static void carromFinishShot(){
  if(left[0]==0||left[1]==0)carromWinner=left[0]==0?0:1;
  bool keep=carromOwnPocketed||queenCovered;
  if(!keep&&carromWinner<0)turn=(turn+1)%((playerCount==1)?2:playerCount);
- carromPlaceStriker();InvalidateRect(hwndMain,nullptr,TRUE);
+ carromPlaceStriker();InvalidateRect(hwndMain,nullptr,FALSE);
 }
 static void carromStep(){
  if(!carromMoving)return;
@@ -190,7 +190,7 @@ static void carromStep(){
 }
 static int snakePlayerTotal(){return playerCount==1?2:playerCount;}
 static int snakeResolve(int p){for(int i=0;i<14;i++)if(snakeJumps[i][0]==p)return snakeJumps[i][1];return p;}
-static void snakeRollForTurn(){if(snakeWinner>=0)return;dice=rand()%6+1;int next=snakePosition[turn]+dice;if(next<=100){snakePosition[turn]=snakeResolve(next);if(snakePosition[turn]==100)snakeWinner=turn;}moves++;if(dice!=6&&snakeWinner<0)turn=(turn+1)%snakePlayerTotal();InvalidateRect(hwndMain,nullptr,TRUE);}
+static void snakeRollForTurn(){if(snakeWinner>=0)return;dice=rand()%6+1;int next=snakePosition[turn]+dice;if(next<=100){snakePosition[turn]=snakeResolve(next);if(snakePosition[turn]==100)snakeWinner=turn;}moves++;if(dice!=6&&snakeWinner<0)turn=(turn+1)%snakePlayerTotal();InvalidateRect(hwndMain,nullptr,FALSE);}
 
 static const int ludoPath[52][2]={
  {1,1},{1,2},{1,3},{1,4},{1,5},{1,6},{1,7},{1,8},{1,9},{1,10},{1,11},{1,12},{1,13},
@@ -467,7 +467,7 @@ static void poolFinishShot(){
   if(eightPocketed){bool clear=poolGroup[turn]!=0;if(clear)for(int j=1;j<=15;j++)if(j!=8&&!poolPocketed[j]&&poolIsOwn(turn,j))clear=false;poolWinner=clear&&!poolFoul?turn:1-turn;}
   if(poolWinner<0&&(poolFoul||!anyOwn))turn=(turn+1)%poolPlayerTotal();
  }
- for(int i=0;i<17;i++)poolShotPocketed[i]=false;poolFirstHit=-1;poolCueScratch=false;poolFoul=false;InvalidateRect(hwndMain,nullptr,TRUE);if(poolWinner<0)poolStartAI();
+ for(int i=0;i<17;i++)poolShotPocketed[i]=false;poolFirstHit=-1;poolCueScratch=false;poolFoul=false;InvalidateRect(hwndMain,nullptr,FALSE);if(poolWinner<0)poolStartAI();
 }
 static void poolStep(){
  if(!poolMoving)return;
@@ -559,7 +559,7 @@ static void discFinishShot(){
  for(int i=0;i<13;i++)discShotPocketed[i]=false;
  discFoul=false;discPlaceStriker();
  if(discWinner<0)discStartAI();
- InvalidateRect(hwndMain,nullptr,TRUE);
+ InvalidateRect(hwndMain,nullptr,FALSE);
 }
 static void discStep(){
  if(!discMoving)return;
@@ -611,7 +611,7 @@ void resetGame(Game g){
  }
  if(g==CARROM){carromReset();}
  if(g==POOL)poolReset();else if(g==DISCPOOL)discReset();
- InvalidateRect(hwndMain,nullptr,TRUE);
+ InvalidateRect(hwndMain,nullptr,FALSE);
 }
 
 
@@ -713,7 +713,7 @@ static void chessAI(){
   for(auto&m:v){int target=board[m.tr][m.tc];int value=target?10+chessType(target):0;if(chessType(board[m.fr][m.fc])==1&&m.tr==7)value+=8;if(value>best){best=value;choices.clear();}if(value==best)choices.push_back(m);}
   auto m=choices[rand()%choices.size()];applyChessMove(m.fr,m.fc,m.tr,m.tc);
  }
- InvalidateRect(hwndMain,nullptr,TRUE);
+ InvalidateRect(hwndMain,nullptr,FALSE);
 }
 
 struct CheckMove { int r,c; bool capture; int cr,cc; };
@@ -796,7 +796,7 @@ static void runCheckersAI(){
   }
   if(sr>=0){applyCheckMove(sr,sc,m.r,m.c);while(checkChain&&selected>=0){int r=selected/8,c=selected%8;auto opts=checkMovesFrom(r,c);auto it=std::find_if(opts.begin(),opts.end(),[](const CheckMove&o){return o.capture;});if(it==opts.end()){finishCheckTurn();break;}applyCheckMove(r,c,it->r,it->c);}}
  }
- InvalidateRect(hwndMain,nullptr,TRUE);
+ InvalidateRect(hwndMain,nullptr,FALSE);
 }
 
 void ludoAI(){
@@ -804,7 +804,7 @@ void ludoAI(){
  dice=rand()%6+1;ludoHasRolled=true;
  std::vector<int> choices;
  for(int k=0;k<4;k++){int pr=ludoProgress[turn][k];if((pr<0&&dice==6)||(pr>=0&&pr<58&&pr+dice<=58))choices.push_back(k);}
- if(choices.empty()){ludoHasRolled=false;turn=0;InvalidateRect(hwndMain,nullptr,TRUE);return;}
+ if(choices.empty()){ludoHasRolled=false;turn=0;InvalidateRect(hwndMain,nullptr,FALSE);return;}
  // Prefer a capture, then a token nearer home, otherwise choose a legal token.
  int chosen=choices[rand()%choices.size()],best=-1;
  for(int k:choices){int pr=ludoProgress[turn][k];if(pr<0){chosen=k;break;}
@@ -818,7 +818,7 @@ void ludoAI(){
  }
  moves++;int done=0;for(int k=0;k<4;k++)if(ludoProgress[turn][k]==58)done++;if(done==4)ludoWinner=turn;
  bool extra=(dice==6||pr==58);ludoHasRolled=false;if(!extra&&ludoWinner<0)turn=0;
- InvalidateRect(hwndMain,nullptr,TRUE);if(extra&&ludoWinner<0)ludoAI();
+ InvalidateRect(hwndMain,nullptr,FALSE);if(extra&&ludoWinner<0)ludoAI();
 }
 void aiTurn(){
  if(!aiEnabled||playerCount!=1||turn!=1)return;
@@ -833,7 +833,7 @@ void aiTurn(){
   if(!from.empty()){int k=rand()%(int)from.size();POINT a=from[k],b=to[k];board[b.y][b.x]=board[a.y][a.x];board[a.y][a.x]=0;moves++;}
   turn=0;selected=-1;
  }else{int dx=rand()%121-60,dy=rand()%121-60;for(int i=0;i<ballCount;i++){balls[i].x+=dx/3+(rand()%7-3);balls[i].y+=dy/3+(rand()%7-3);}score[1]++;moves++;turn=0;}
- InvalidateRect(hwndMain,nullptr,TRUE);
+ InvalidateRect(hwndMain,nullptr,FALSE);
 }
 void header(HDC h,const wchar_t* title){
  pixelFrame(h,24,16,952,126,RGB(37,55,77),RGB(112,143,163),RGB(9,17,29));
@@ -1029,7 +1029,7 @@ void drawGame(HDC h){
 void paint(){PAINTSTRUCT ps;HDC h=BeginPaint(hwndMain,&ps);RECT rc;GetClientRect(hwndMain,&rc);pixelBackdrop(h,rc.right,rc.bottom);if(game==MENU)drawMenu(h);else drawGame(h);EndPaint(hwndMain,&ps);}
 void mouseDown(int x,int y){
  if(game==MENU){
-  if(x>=650&&x<=970&&y>=153&&y<=195){playerCount++;if(playerCount>4)playerCount=1;aiEnabled=(playerCount==1);InvalidateRect(hwndMain,nullptr,TRUE);return;}
+  if(x>=650&&x<=970&&y>=153&&y<=195){playerCount++;if(playerCount>4)playerCount=1;aiEnabled=(playerCount==1);InvalidateRect(hwndMain,nullptr,FALSE);return;}
   for(int i=0;i<7;i++){int col=i%3,row=i/3,xx=36+col*310,yy=215+row*145;if(x>=xx&&x<=xx+282&&y>=yy&&y<=yy+116){resetGame((Game)(i+1));return;}}return;
  }
  if(game==SNAKES){if(snakeWinner<0&&x>=35&&x<=125&&y>=255&&y<=345){snakeRollForTurn();if(playerCount==1&&turn==1&&snakeWinner<0)aiTurn();}return;}
@@ -1039,7 +1039,7 @@ void mouseDown(int x,int y){
    dice=rand()%6+1;ludoHasRolled=true;selected=-1;
    bool any=false;for(int k=0;k<4;k++){int pr=ludoProgress[turn][k];if((pr<0&&dice==6)||(pr>=0&&pr<58&&pr+dice<=58))any=true;}
    if(!any){ludoHasRolled=false;turn=(turn+1)%ludoPlayerTotal();aiTurn();}
-   InvalidateRect(hwndMain,nullptr,TRUE);return;
+   InvalidateRect(hwndMain,nullptr,FALSE);return;
   }
   if(ludoHasRolled){
    int ox=300,oy=190,cs=29,chosen=-1;
@@ -1062,7 +1062,7 @@ void mouseDown(int x,int y){
     ludoHasRolled=false;selected=-1;if(!extra&&ludoWinner<0)turn=(turn+1)%ludoPlayerTotal();
     aiTurn();
    }
-   InvalidateRect(hwndMain,nullptr,TRUE);return;
+   InvalidateRect(hwndMain,nullptr,FALSE);return;
   }
   return;
  }
@@ -1076,7 +1076,7 @@ void mouseDown(int x,int y){
    if(sr==r&&sc==c&&!checkChain)selected=-1;
    else if(applyCheckMove(sr,sc,r,c)){if(!checkChain)runCheckersAI();}
   }
-  InvalidateRect(hwndMain,nullptr,TRUE);return;
+  InvalidateRect(hwndMain,nullptr,FALSE);return;
  }
  if(game==CHESS&&playerCount<=2){
   if(chessWinner>=0||chessDraw)return;
@@ -1084,14 +1084,14 @@ void mouseDown(int x,int y){
   if(c<0||c>=8||r<0||r>=8)return;
   if(selected<0){if(board[r][c]&&chessOwner(board[r][c])==turn){auto v=legalChessMoves(turn);bool can=std::any_of(v.begin(),v.end(),[&](const ChessMove&m){return m.fr==r&&m.fc==c;});if(can)selected=r*8+c;}}
   else{int sr=selected/8,sc=selected%8;if(sr==r&&sc==c)selected=-1;else if(applyChessMove(sr,sc,r,c))chessAI();}
-  InvalidateRect(hwndMain,nullptr,TRUE);return;
+  InvalidateRect(hwndMain,nullptr,FALSE);return;
  }
  if(game==CHECKERS||game==CHESS){
   int c=(x-boardX)/cellSize,r=(y-boardY)/cellSize;
   if(c<0||c>=boardSize||r<0||r>=boardSize||!activeCell(r,c))return;
   if(selected<0){if(board[r][c]){int owner=game==CHESS?(board[r][c]-1)/6:(board[r][c]-1)/2;if(owner==turn)selected=r*boardSize+c;}}
   else{int sr=selected/boardSize,sc=selected%boardSize;if(sr!=r||sc!=c){board[r][c]=board[sr][sc];board[sr][sc]=0;turn=(turn+1)%playerCount;moves++;aiTurn();}selected=-1;}
-  InvalidateRect(hwndMain,nullptr,TRUE);return;
+  InvalidateRect(hwndMain,nullptr,FALSE);return;
  }
  if(game==CARROM){
   if(carromMoving||carromWinner>=0||carromStriker.x<0)return;
@@ -1109,20 +1109,39 @@ void mouseUp(int x,int y){if(dragging){dragging=false;ReleaseCapture();
  if(game==CARROM){
   double dx=dragStart.x-x,dy=dragStart.y-y,len=hypot(dx,dy);
   if(len>4){double power=std::min(16.0,len*0.16);carromVX[19]=dx/len*power;carromVY[19]=dy/len*power;carromMoving=true;carromShotPocketed=false;carromOwnPocketed=false;moves++;}
-  InvalidateRect(hwndMain,nullptr,TRUE);return;
+  InvalidateRect(hwndMain,nullptr,FALSE);return;
  }
  if(game==POOL){
   double dx=dragStart.x-x,dy=dragStart.y-y,len=hypot(dx,dy);
   if(len>4){double power=std::min(14.0,len*0.12);for(int i=0;i<17;i++)poolShotPocketed[i]=false;poolFirstHit=-1;poolCueScratch=false;poolFoul=false;poolVX[0]=dx/len*power;poolVY[0]=dy/len*power;poolMoving=true;moves++;}
-  InvalidateRect(hwndMain,nullptr,TRUE);return;
+  InvalidateRect(hwndMain,nullptr,FALSE);return;
  }
- if(game==DISCPOOL){double dx=dragStart.x-x,dy=dragStart.y-y,len=hypot(dx,dy);if(len>4){double power=std::min(13.0,len*0.14);for(int i=0;i<13;i++)discShotPocketed[i]=false;discFoul=false;discVX[0]=dx/len*power;discVY[0]=dy/len*power;discMoving=true;moves++;}InvalidateRect(hwndMain,nullptr,TRUE);return;}
- int dx=dragStart.x-x,dy=dragStart.y-y;for(int i=0;i<ballCount;i++){balls[i].x+=dx/5+(rand()%9-4);balls[i].y+=dy/5+(rand()%9-4);}score[turn]++;moves++;turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,TRUE);
+ if(game==DISCPOOL){double dx=dragStart.x-x,dy=dragStart.y-y,len=hypot(dx,dy);if(len>4){double power=std::min(13.0,len*0.14);for(int i=0;i<13;i++)discShotPocketed[i]=false;discFoul=false;discVX[0]=dx/len*power;discVY[0]=dy/len*power;discMoving=true;moves++;}InvalidateRect(hwndMain,nullptr,FALSE);return;}
+ int dx=dragStart.x-x,dy=dragStart.y-y;for(int i=0;i<ballCount;i++){balls[i].x+=dx/5+(rand()%9-4);balls[i].y+=dy/5+(rand()%9-4);}score[turn]++;moves++;turn=(turn+1)%playerCount;aiTurn();InvalidateRect(hwndMain,nullptr,FALSE);
 }}
 LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
  switch(m){
  case WM_PAINT:paint();return 0;
- case WM_TIMER:animationFrame++;if(game==CARROM)carromStep();if(game==POOL)poolStep();if(game==DISCPOOL)discStep();InvalidateRect(w,nullptr,FALSE);return 0;
+ case WM_ERASEBKGND:return 1; // paint() covers the full client area; suppress erase flicker.
+ case WM_GETMINMAXINFO:{
+  // The pixel-art layout uses fixed coordinates; prevent resizing below its safe canvas.
+  auto *mmi=reinterpret_cast<MINMAXINFO*>(lp);
+  RECT r{0,0,1000,700};
+  DWORD style=(DWORD)GetWindowLongPtrW(w,GWL_STYLE);
+  DWORD exStyle=(DWORD)GetWindowLongPtrW(w,GWL_EXSTYLE);
+  AdjustWindowRectEx(&r,style,FALSE,exStyle);
+  mmi->ptMinTrackSize.x=r.right-r.left;
+  mmi->ptMinTrackSize.y=r.bottom-r.top;
+  return 0;
+ }
+ case WM_TIMER:{
+  // Keep the idle window quiet. Only menu sparkles and moving pieces need timed repaints.
+  if(game==MENU){animationFrame++;InvalidateRect(w,nullptr,FALSE);}
+  else if(game==CARROM&&carromMoving){animationFrame++;carromStep();}
+  else if(game==POOL&&poolMoving){animationFrame++;poolStep();}
+  else if(game==DISCPOOL&&discMoving){animationFrame++;discStep();}
+  return 0;
+ }
  case WM_POINTERDOWN:case WM_POINTERUPDATE:case WM_POINTERUP:{
   POINTER_INFO pi{};
   if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&pi)){
@@ -1136,13 +1155,13 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
  case WM_LBUTTONDOWN:mouseDown(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;
  case WM_MOUSEMOVE:if(dragging){dragNow={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};InvalidateRect(w,nullptr,FALSE);}return 0;
  case WM_LBUTTONUP:mouseUp(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;
- case WM_KEYDOWN:if(wp==VK_ESCAPE){game=MENU;startMusic(MENU);InvalidateRect(w,nullptr,TRUE);}else if(wp=='R'&&game!=MENU)resetGame(game);else if(wp=='M'){musicEnabled=!musicEnabled;if(musicEnabled)startMusic(game);else stopMusic();InvalidateRect(w,nullptr,FALSE);}return 0;
+ case WM_KEYDOWN:if(wp==VK_ESCAPE){game=MENU;startMusic(MENU);InvalidateRect(w,nullptr,FALSE);}else if(wp=='R'&&game!=MENU)resetGame(game);else if(wp=='M'){musicEnabled=!musicEnabled;if(musicEnabled)startMusic(game);else stopMusic();InvalidateRect(w,nullptr,FALSE);}return 0;
  case WM_DESTROY:stopMusic();KillTimer(w,1);PostQuitMessage(0);return 0;
  }
  return DefWindowProcW(w,m,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
- srand((unsigned)time(nullptr));WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
+ srand((unsigned)time(nullptr));WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=nullptr;RegisterClassW(&wc);
  hwndMain=CreateWindowExW(0,wc.lpszClassName,L"BOARDVERSE - 2D Board Game Collection",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1020,750,nullptr,nullptr,inst,nullptr);
  if(!hwndMain)return 1;SetTimer(hwndMain,1,16,nullptr);startMusic(MENU);ShowWindow(hwndMain,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
