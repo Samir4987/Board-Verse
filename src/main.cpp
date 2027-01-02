@@ -51,6 +51,7 @@ static int snakeWinner=-1;
 static const int snakeJumps[14][2]={{2,23},{8,34},{20,77},{32,68},{41,79},{74,92},{29,9},{38,15},{47,5},{53,33},{62,37},{86,54},{95,72},{97,58}};
 static POINT carromStriker{495,625};
 static double carromVX[20]={},carromVY[20]={};
+static double carromPX[20]={},carromPY[20]={};
 static bool carromMoving=false,carromShotPocketed=false,carromOwnPocketed=false;
 static int carromWinner=-1,carromQueenState=0,carromLastTeam=-1;
 static bool carromPocketed[19]={};
@@ -58,37 +59,38 @@ static int carromTeamOfPlayer(int p){return p%2;}
 static int carromBoardX=245,carromBoardY=170,carromBoardSize=500;
 static int carromBaselineX(){return carromBoardX+carromBoardSize/2;}
 static int carromBaselineY(){return turn==0?carromBoardY+carromBoardSize-42:turn==1?carromBoardY+42:carromBoardY+carromBoardSize/2;}
+static void carromSyncCoin(int i){carromCoins[i]={(LONG)lround(carromPX[i]),(LONG)lround(carromPY[i])};}
 static void carromPlaceStriker(){
  int side=turn%4;
  if(side==0)carromStriker={carromBoardX+carromBoardSize/2,carromBoardY+carromBoardSize-42};
  else if(side==1)carromStriker={carromBoardX+carromBoardSize/2,carromBoardY+42};
  else if(side==2)carromStriker={carromBoardX+carromBoardSize-42,carromBoardY+carromBoardSize/2};
  else carromStriker={carromBoardX+42,carromBoardY+carromBoardSize/2};
+ carromPX[19]=carromStriker.x;carromPY[19]=carromStriker.y;carromVX[19]=carromVY[19]=0;
 }
 static void carromReset(){
  carromWinner=-1;carromQueenState=0;carromLastTeam=-1;
  carromMoving=false;carromShotPocketed=false;carromOwnPocketed=false;
- for(int i=0;i<20;i++)carromVX[i]=carromVY[i]=0;
+ for(int i=0;i<20;i++){carromVX[i]=carromVY[i]=0;carromPX[i]=carromPY[i]=0;}
  for(int i=0;i<19;i++)carromPocketed[i]=false;
  const double pi=3.14159265358979323846;
  int cx=carromBoardX+carromBoardSize/2,cy=carromBoardY+carromBoardSize/2;
- carromCoins[18]={cx,cy};
+ carromPX[18]=cx;carromPY[18]=cy;carromSyncCoin(18);
  int k=0;
  for(int ring=1;ring<=2;ring++){
   int count=ring==1?6:12;double radius=ring==1?22.0:44.0;
   for(int j=0;j<count;j++){
-   double a=(2*pi*j/count)+(ring==2?pi/12:0);
-   carromCoins[k++]={(LONG)(cx+cos(a)*radius),(LONG)(cy+sin(a)*radius)};
+   double angle=(2*pi*j/count)+(ring==2?pi/12:0);
+   carromPX[k]=cx+cos(angle)*radius;carromPY[k]=cy+sin(angle)*radius;carromSyncCoin(k);k++;
   }
  }
- // Alternate the two coin colours around the rack; the queen is the red centre coin.
  carromPlaceStriker();
 }
 static bool carromInsidePocket(double x,double y){
  const double p=18.0;
  int x1=carromBoardX+18,x2=carromBoardX+carromBoardSize-18;
  int y1=carromBoardY+18,y2=carromBoardY+carromBoardSize-18;
- return (hypot(x-x1,y-y1)<p)||(hypot(x-x2,y-y1)<p)||(hypot(x-x1,y-y2)<p)||(hypot(x-x2,y-y2)<p);
+ return hypot(x-x1,y-y1)<p||hypot(x-x2,y-y1)<p||hypot(x-x1,y-y2)<p||hypot(x-x2,y-y2)<p;
 }
 static void carromPocketCoin(int i){
  if(i<0||i>=19||carromPocketed[i])return;
@@ -96,90 +98,96 @@ static void carromPocketCoin(int i){
  int team=carromTeamOfPlayer(turn);
  if(i==18){carromQueenState=1;carromLastTeam=team;return;}
  int coinTeam=i<9?0:1;
- if(coinTeam==team){score[team]++;carromOwnPocketed=true;}
- else score[coinTeam]++;
- carromCoins[i]={-1000,-1000};carromVX[i]=carromVY[i]=0;
+ if(coinTeam==team){score[team]++;carromOwnPocketed=true;}else score[coinTeam]++;
+ carromPX[i]=carromPY[i]=-1000;carromSyncCoin(i);carromVX[i]=carromVY[i]=0;
 }
 static void carromRespotQueen(){
  if(carromQueenState==1&&!carromOwnPocketed){
-  carromPocketed[18]=false;
-  carromCoins[18]={carromBoardX+carromBoardSize/2,carromBoardY+carromBoardSize/2};
+  carromPocketed[18]=false;carromPX[18]=carromBoardX+carromBoardSize/2;carromPY[18]=carromBoardY+carromBoardSize/2;carromSyncCoin(18);
   carromQueenState=0;carromLastTeam=-1;
  }
 }
 static void carromFinishShot(){
  bool queenCovered=false;
  if(carromQueenState==1&&carromLastTeam==carromTeamOfPlayer(turn)){
-  if(carromOwnPocketed){carromQueenState=2;queenCovered=true;}
-  else carromRespotQueen();
+  if(carromOwnPocketed){carromQueenState=2;queenCovered=true;}else carromRespotQueen();
  }
- int left[2]={0,0};
- for(int i=0;i<18;i++)if(!carromPocketed[i])left[i<9?0:1]++;
+ int left[2]={0,0};for(int i=0;i<18;i++)if(!carromPocketed[i])left[i<9?0:1]++;
  if(left[0]==0||left[1]==0)carromWinner=left[0]==0?0:1;
  bool keep=carromOwnPocketed||queenCovered;
  if(!keep&&carromWinner<0)turn=(turn+1)%((playerCount==1)?2:playerCount);
- carromPlaceStriker();
- InvalidateRect(hwndMain,nullptr,TRUE);
+ carromPlaceStriker();InvalidateRect(hwndMain,nullptr,TRUE);
 }
 static void carromStep(){
  if(!carromMoving)return;
  const double left=carromBoardX+28,right=carromBoardX+carromBoardSize-28;
  const double top=carromBoardY+28,bottom=carromBoardY+carromBoardSize-28;
- bool moving=false;
  for(int i=0;i<19;i++)if(!carromPocketed[i]){
-  carromCoins[i].x+=(LONG)carromVX[i];carromCoins[i].y+=(LONG)carromVY[i];
-  // Retain sub-pixel movement by applying rounded velocity after updating it below.
-  double nx=carromCoins[i].x,ny=carromCoins[i].y;
-  if(carromInsidePocket(nx,ny)){carromPocketCoin(i);continue;}
-  if(nx<left+9){carromCoins[i].x=(LONG)(left+9);carromVX[i]=fabs(carromVX[i])*0.88;}
-  if(nx>right-9){carromCoins[i].x=(LONG)(right-9);carromVX[i]=-fabs(carromVX[i])*0.88;}
-  if(ny<top+9){carromCoins[i].y=(LONG)(top+9);carromVY[i]=fabs(carromVY[i])*0.88;}
-  if(ny>bottom-9){carromCoins[i].y=(LONG)(bottom-9);carromVY[i]=-fabs(carromVY[i])*0.88;}
-  carromVX[i]*=0.992;carromVY[i]*=0.992;
-  if(fabs(carromVX[i])+fabs(carromVY[i])>0.08)moving=true;else carromVX[i]=carromVY[i]=0;
+  carromPX[i]+=carromVX[i];carromPY[i]+=carromVY[i];
+  if(carromInsidePocket(carromPX[i],carromPY[i])){carromSyncCoin(i);carromPocketCoin(i);continue;}
+  if(carromPX[i]<left+9){carromPX[i]=left+9;carromVX[i]=fabs(carromVX[i])*0.88;}
+  if(carromPX[i]>right-9){carromPX[i]=right-9;carromVX[i]=-fabs(carromVX[i])*0.88;}
+  if(carromPY[i]<top+9){carromPY[i]=top+9;carromVY[i]=fabs(carromVY[i])*0.88;}
+  if(carromPY[i]>bottom-9){carromPY[i]=bottom-9;carromVY[i]=-fabs(carromVY[i])*0.88;}
+  carromVX[i]*=0.992;carromVY[i]*=0.992;carromSyncCoin(i);
  }
  if(carromStriker.x>0){
-  carromStriker.x+=(LONG)carromVX[19];carromStriker.y+=(LONG)carromVY[19];
-  if(carromInsidePocket(carromStriker.x,carromStriker.y)){
-   carromStriker.x=-1000;carromVX[19]=carromVY[19]=0;score[1-carromTeamOfPlayer(turn)]++;
+  carromPX[19]+=carromVX[19];carromPY[19]+=carromVY[19];
+  if(carromInsidePocket(carromPX[19],carromPY[19])){
+   carromStriker={-1000,-1000};carromPX[19]=carromPY[19]=-1000;carromVX[19]=carromVY[19]=0;score[1-carromTeamOfPlayer(turn)]++;
   }else{
-   if(carromStriker.x<left+13){carromStriker.x=(LONG)(left+13);carromVX[19]=fabs(carromVX[19])*0.88;}
-   if(carromStriker.x>right-13){carromStriker.x=(LONG)(right-13);carromVX[19]=-fabs(carromVX[19])*0.88;}
-   if(carromStriker.y<top+13){carromStriker.y=(LONG)(top+13);carromVY[19]=fabs(carromVY[19])*0.88;}
-   if(carromStriker.y>bottom-13){carromStriker.y=(LONG)(bottom-13);carromVY[19]=-fabs(carromVY[19])*0.88;}
+   if(carromPX[19]<left+13){carromPX[19]=left+13;carromVX[19]=fabs(carromVX[19])*0.88;}
+   if(carromPX[19]>right-13){carromPX[19]=right-13;carromVX[19]=-fabs(carromVX[19])*0.88;}
+   if(carromPY[19]<top+13){carromPY[19]=top+13;carromVY[19]=fabs(carromVY[19])*0.88;}
+   if(carromPY[19]>bottom-13){carromPY[19]=bottom-13;carromVY[19]=-fabs(carromVY[19])*0.88;}
    carromVX[19]*=0.992;carromVY[19]*=0.992;
-   if(fabs(carromVX[19])+fabs(carromVY[19])>0.08)moving=true;else carromVX[19]=carromVY[19]=0;
+   carromStriker={(LONG)lround(carromPX[19]),(LONG)lround(carromPY[19])};
   }
  }
- // Equal-mass coin collisions.
+ // Resolve coin-to-coin collisions using sub-pixel positions.
  for(int i=0;i<19;i++)if(!carromPocketed[i])for(int j=i+1;j<19;j++)if(!carromPocketed[j]){
-  double dx=carromCoins[j].x-carromCoins[i].x,dy=carromCoins[j].y-carromCoins[i].y,d=hypot(dx,dy);
-  if(d>0&&d<18.0){double nx=dx/d,ny=dy/d,rel=(carromVX[i]-carromVX[j])*nx+(carromVY[i]-carromVY[j])*ny;
+  double dx=carromPX[j]-carromPX[i],dy=carromPY[j]-carromPY[i],d=hypot(dx,dy);
+  if(d<18.0){
+   if(d<0.0001){dx=1.0;dy=0.0;d=1.0;}
+   double nx=dx/d,ny=dy/d,rel=(carromVX[i]-carromVX[j])*nx+(carromVY[i]-carromVY[j])*ny;
    if(rel>0){carromVX[i]-=rel*nx;carromVY[i]-=rel*ny;carromVX[j]+=rel*nx;carromVY[j]+=rel*ny;}
-   double push=(18.0-d)/2.0;carromCoins[i].x-=(LONG)(nx*push);carromCoins[i].y-=(LONG)(ny*push);carromCoins[j].x+=(LONG)(nx*push);carromCoins[j].y+=(LONG)(ny*push);
+   double push=(18.0-d)/2.0+0.01;
+   carromPX[i]-=nx*push;carromPY[i]-=ny*push;carromPX[j]+=nx*push;carromPY[j]+=ny*push;
+   carromSyncCoin(i);carromSyncCoin(j);
   }
  }
- // Striker-to-coin collisions.
+ // Resolve striker-to-coin collisions.
  if(carromStriker.x>0)for(int i=0;i<19;i++)if(!carromPocketed[i]){
-  double dx=carromCoins[i].x-carromStriker.x,dy=carromCoins[i].y-carromStriker.y,d=hypot(dx,dy);
-  if(d>0&&d<22.0){double nx=dx/d,ny=dy/d,rel=(carromVX[19]-carromVX[i])*nx+(carromVY[19]-carromVY[i])*ny;
+  double dx=carromPX[i]-carromPX[19],dy=carromPY[i]-carromPY[19],d=hypot(dx,dy);
+  if(d<22.0){
+   if(d<0.0001){dx=1.0;dy=0.0;d=1.0;}
+   double nx=dx/d,ny=dy/d,rel=(carromVX[19]-carromVX[i])*nx+(carromVY[19]-carromVY[i])*ny;
    if(rel>0){carromVX[19]-=rel*nx;carromVY[19]-=rel*ny;carromVX[i]+=rel*nx;carromVY[i]+=rel*ny;}
-   double push=(22.0-d)/2.0;carromStriker.x-=(LONG)(nx*push);carromStriker.y-=(LONG)(ny*push);carromCoins[i].x+=(LONG)(nx*push);carromCoins[i].y+=(LONG)(ny*push);
+   double push=(22.0-d)/2.0+0.01;
+   carromPX[19]-=nx*push;carromPY[19]-=ny*push;carromPX[i]+=nx*push;carromPY[i]+=ny*push;
+   carromStriker={(LONG)lround(carromPX[19]),(LONG)lround(carromPY[19])};carromSyncCoin(i);
   }
  }
+ // Decide shot completion only after collisions have transferred all momentum.
+ bool moving=false;
+ for(int i=0;i<19;i++)if(!carromPocketed[i]&&fabs(carromVX[i])+fabs(carromVY[i])>0.08)moving=true;
+ if(carromStriker.x>0&&fabs(carromVX[19])+fabs(carromVY[19])>0.08)moving=true;
  if(!moving){
   carromMoving=false;
-  if(carromStriker.x<0){carromRespotQueen();carromShotPocketed=false;carromOwnPocketed=false;turn=(turn+1)%((playerCount==1)?2:playerCount);carromPlaceStriker();}
-  else carromFinishShot();
-  if(playerCount==1&&turn==1&&carromWinner<0){ // lightweight computer turn
+  if(carromStriker.x<0){
+   carromRespotQueen();carromShotPocketed=false;carromOwnPocketed=false;
+   turn=(turn+1)%((playerCount==1)?2:playerCount);carromPlaceStriker();
+  }else carromFinishShot();
+  if(playerCount==1&&turn==1&&carromWinner<0){
    int target=-1;double best=1e9;
-   for(int i=0;i<18;i++)if(!carromPocketed[i]&&((i<9?0:1)==1)){double d=hypot((double)carromCoins[i].x-carromStriker.x,(double)carromCoins[i].y-carromStriker.y);if(d<best){best=d;target=i;}}
-   if(target>=0){double dx=carromCoins[target].x-carromStriker.x,dy=carromCoins[target].y-carromStriker.y,d=hypot(dx,dy);if(d>0){carromVX[19]=dx/d*8.0;carromVY[19]=dy/d*8.0;carromMoving=true;carromShotPocketed=false;carromOwnPocketed=false;}}
+   for(int i=0;i<18;i++)if(!carromPocketed[i]&&((i<9?0:1)==1)){
+    double d=hypot(carromPX[i]-carromStriker.x,carromPY[i]-carromStriker.y);if(d<best){best=d;target=i;}
+   }
+   if(target>=0){double dx=carromPX[target]-carromStriker.x,dy=carromPY[target]-carromStriker.y,d=hypot(dx,dy);if(d>0){carromVX[19]=dx/d*8.0;carromVY[19]=dy/d*8.0;carromMoving=true;carromShotPocketed=false;carromOwnPocketed=false;}}
   }
  }
  InvalidateRect(hwndMain,nullptr,FALSE);
 }
-
 static int snakePlayerTotal(){return playerCount==1?2:playerCount;}
 static int snakeResolve(int p){for(int i=0;i<14;i++)if(snakeJumps[i][0]==p)return snakeJumps[i][1];return p;}
 static void snakeRollForTurn(){if(snakeWinner>=0)return;dice=rand()%6+1;int next=snakePosition[turn]+dice;if(next<=100){snakePosition[turn]=snakeResolve(next);if(snakePosition[turn]==100)snakeWinner=turn;}moves++;if(dice!=6&&snakeWinner<0)turn=(turn+1)%snakePlayerTotal();InvalidateRect(hwndMain,nullptr,TRUE);}
