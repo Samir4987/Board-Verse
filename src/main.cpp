@@ -480,11 +480,11 @@ static void poolStep(){
    if(i==0){poolCueScratch=true;poolFoul=true;}
    continue;
   }
-  if(poolBalls[i].x<left+poolR){poolBalls[i].x=(LONG)(left+poolR);poolVX[i]=fabs(poolVX[i])*0.91;}
-  if(poolBalls[i].x>right-poolR){poolBalls[i].x=(LONG)(right-poolR);poolVX[i]=-fabs(poolVX[i])*0.91;}
-  if(poolBalls[i].y<top+poolR){poolBalls[i].y=(LONG)(top+poolR);poolVY[i]=fabs(poolVY[i])*0.91;}
-  if(poolBalls[i].y>bottom-poolR){poolBalls[i].y=(LONG)(bottom-poolR);poolVY[i]=-fabs(poolVY[i])*0.91;}
-  poolVX[i]*=0.991;poolVY[i]*=0.991;
+  if(poolPX[i]<left+poolR){poolPX[i]=left+poolR;poolVX[i]=fabs(poolVX[i])*0.91;}
+  if(poolPX[i]>right-poolR){poolPX[i]=right-poolR;poolVX[i]=-fabs(poolVX[i])*0.91;}
+  if(poolPY[i]<top+poolR){poolPY[i]=top+poolR;poolVY[i]=fabs(poolVY[i])*0.91;}
+  if(poolPY[i]>bottom-poolR){poolPY[i]=bottom-poolR;poolVY[i]=-fabs(poolVY[i])*0.91;}
+  poolBalls[i]={(LONG)lround(poolPX[i]),(LONG)lround(poolPY[i])};poolVX[i]*=0.991;poolVY[i]*=0.991;
   if(fabs(poolVX[i])+fabs(poolVY[i])>0.10)moving=true;
   else poolVX[i]=poolVY[i]=0;
  }
