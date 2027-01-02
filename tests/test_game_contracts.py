@@ -34,9 +34,14 @@ class BoardVerseContracts(unittest.TestCase):
         start = SOURCE.index("void resetGame(")
         end = SOURCE.index("\n}", start)
         reset_code = SOURCE[start:end]
-        for game in ("LUDO", "SNAKE", "POOL", "CARROM", "CHECKERS", "CHESS", "DISCPOOL"):
-            with self.subTest(game=game):
-                self.assertIn(game, reset_code)
+        # Ludo and Snake reset shared arrays rather than calling
+        # dedicated reset functions. Verify their actual state variables.
+        for marker in ("ludoProgress", "ludoHasRolled", "ludoWinner",
+                       "snakePosition", "snakeWinner", "boardSize",
+                       "carromReset()", "poolReset()", "discReset()"):
+            with self.subTest(reset_state=marker):
+                self.assertIn(marker, reset_code)
+        self.assertIn("if(g==CHECKERS||g==CHESS)", reset_code)
 
     def test_one_player_mode_has_an_opponent_seat(self):
         for helper in ("ludoPlayerTotal", "snakePlayerTotal", "poolPlayerTotal", "discPlayerTotal"):
