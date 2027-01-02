@@ -130,5 +130,9 @@ class BoardVerseContracts(unittest.TestCase):
             with self.subTest(library=lib):
                 self.assertIn(lib, build)
 
+    def test_picture_customization_can_select_any_own_piece(self):
+        self.assertIn("if(board[r][c]&&chessOwner(board[r][c])==turn)selected=r*8+c;", SOURCE)
+        self.assertIn("if(board[r][c]&&((board[r][c]-1)/2)==turn)selected=r*8+c;", SOURCE)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

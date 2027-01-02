@@ -1257,10 +1257,11 @@ void mouseDown(int x,int y){
   if(checkWinner>=0)return;
   int c=(x-boardX)/cellSize,r=(y-boardY)/cellSize;
   if(c<0||c>=8||r<0||r>=8)return;
-  if(selected<0){if(board[r][c]&&((board[r][c]-1)/2)==turn){auto opts=checkMovesFrom(r,c);if(!opts.empty())selected=r*8+c;}}
+  if(selected<0){if(board[r][c]&&((board[r][c]-1)/2)==turn)selected=r*8+c;}
   else{
    int sr=selected/8,sc=selected%8;
    if(sr==r&&sc==c&&!checkChain)selected=-1;
+   else if(!checkChain&&board[r][c]&&((board[r][c]-1)/2)==turn)selected=r*8+c;
    else if(applyCheckMove(sr,sc,r,c)){if(!checkChain)runCheckersAI();}
   }
   InvalidateRect(hwndMain,nullptr,FALSE);return;
@@ -1269,8 +1270,8 @@ void mouseDown(int x,int y){
   if(chessWinner>=0||chessDraw)return;
   int c=(x-boardX)/cellSize,r=(y-boardY)/cellSize;
   if(c<0||c>=8||r<0||r>=8)return;
-  if(selected<0){if(board[r][c]&&chessOwner(board[r][c])==turn){auto v=legalChessMoves(turn);bool can=std::any_of(v.begin(),v.end(),[&](const ChessMove&m){return m.fr==r&&m.fc==c;});if(can)selected=r*8+c;}}
-  else{int sr=selected/8,sc=selected%8;if(sr==r&&sc==c)selected=-1;else if(applyChessMove(sr,sc,r,c))chessAI();}
+  if(selected<0){if(board[r][c]&&chessOwner(board[r][c])==turn)selected=r*8+c;}
+  else{int sr=selected/8,sc=selected%8;if(sr==r&&sc==c)selected=-1;else if(board[r][c]&&chessOwner(board[r][c])==turn)selected=r*8+c;else if(applyChessMove(sr,sc,r,c))chessAI();}
   InvalidateRect(hwndMain,nullptr,FALSE);return;
  }
  if(game==CHECKERS||game==CHESS){
