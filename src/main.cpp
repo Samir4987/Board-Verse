@@ -68,7 +68,11 @@ struct PictureAsset {
  UINT width=0,height=0;
  HBITMAP bitmap=nullptr;
  HDC dc=nullptr;
- ~PictureAsset(){if(dc)DeleteDC(dc);if(bitmap)DeleteObject(bitmap);}
+ HGDIOBJ previousBitmap=nullptr;
+ ~PictureAsset(){
+  if(dc){if(previousBitmap)SelectObject(dc,previousBitmap);DeleteDC(dc);}
+  if(bitmap)DeleteObject(bitmap);
+ }
 };
 static IWICImagingFactory* pictureFactory=nullptr;
 static bool pictureComInitialized=false;
@@ -350,10 +354,11 @@ static bool loadPictureAsset(const std::wstring& path,std::unique_ptr<PictureAss
  HBITMAP bitmap=CreateDIBSection(imageDC,&bmi,DIB_RGB_COLORS,&bits,nullptr,0);
  if(!bitmap||!bits){if(bitmap)DeleteObject(bitmap);DeleteDC(imageDC);error=L"Windows could not allocate the image bitmap.";return false;}
  memcpy(bits,pixels.data(),pixels.size());
- if(!SelectObject(imageDC,bitmap)){DeleteObject(bitmap);DeleteDC(imageDC);error=L"Windows could not prepare the image bitmap.";return false;}
+ HGDIOBJ previous=SelectObject(imageDC,bitmap);
+ if(!previous||previous==HGDI_ERROR){DeleteObject(bitmap);DeleteDC(imageDC);error=L"Windows could not prepare the image bitmap.";return false;}
  auto asset=std::make_unique<PictureAsset>();
  asset->path=path;asset->format=format;asset->width=width;asset->height=height;
- asset->bitmap=bitmap;asset->dc=imageDC;result=std::move(asset);return true;
+ asset->bitmap=bitmap;asset->dc=imageDC;asset->previousBitmap=previous;result=std::move(asset);return true;
 }
 static void drawPiecePicture(HDC h,int pictureId,int x,int y,int w,int height){
  if(pictureId<=0||(size_t)pictureId>pictureLibrary.size()||w<=0||height<=0)return;
