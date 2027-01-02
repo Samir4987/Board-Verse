@@ -48,14 +48,15 @@ static bool ludoHasRolled=false;
 static int ludoWinner=-1;
 static int snakePosition[4]={0,0,0,0};
 static int snakeWinner=-1;
-static const int snakeJumps[14][2]={{2,23},{8,34},{20,77},{32,68},{41,79},{74,92},{29,9},{38,15},{47,5},{53,33},{62,37},{86,54},{95,72},{97,58}};
+static const int snakeJumps[14][2]={{20,230},{80,340},{200,770},{320,680},{410,790},{740,920},{290,90},{380,150},{470,50},{530,330},{620,370},{860,540},{950,720},{970,580}};
 static POINT carromStriker{495,625};
 static double carromVX[20]={},carromVY[20]={};
 static double carromPX[20]={},carromPY[20]={};
 static bool carromMoving=false,carromShotPocketed=false,carromOwnPocketed=false;
 static int carromWinner=-1,carromQueenState=0,carromLastTeam=-1;
 static bool carromPocketed[19]={};
-static int carromTeamOfPlayer(int p){return p%2;}
+static int carromTeamOfPlayer(int p){return playerCount==3?p:p%2;}
+static int carromCoinTeam(int i){return playerCount==3?i/6:(i<9?0:1);}
 static int carromBoardX=245,carromBoardY=170,carromBoardSize=500;
 static int carromBaselineX(){return carromBoardX+carromBoardSize/2;}
 static int carromBaselineY(){return turn==0?carromBoardY+carromBoardSize-42:turn==1?carromBoardY+42:carromBoardY+carromBoardSize/2;}
@@ -97,7 +98,7 @@ static void carromPocketCoin(int i){
  carromPocketed[i]=true;carromShotPocketed=true;
  int team=carromTeamOfPlayer(turn);
  if(i==18){carromQueenState=1;carromLastTeam=team;return;}
- int coinTeam=i<9?0:1;
+ int coinTeam=carromCoinTeam(i);
  if(coinTeam==team){score[team]++;carromOwnPocketed=true;}else score[coinTeam]++;
  carromPX[i]=carromPY[i]=-1000;carromSyncCoin(i);carromVX[i]=carromVY[i]=0;
 }
@@ -109,11 +110,9 @@ static void carromRespotQueen(){
 }
 static void carromFinishShot(){
  bool queenCovered=false;
- if(carromQueenState==1&&carromLastTeam==carromTeamOfPlayer(turn)){
-  if(carromOwnPocketed){carromQueenState=2;queenCovered=true;}else carromRespotQueen();
- }
- int left[2]={0,0};for(int i=0;i<18;i++)if(!carromPocketed[i])left[i<9?0:1]++;
- if(left[0]==0||left[1]==0)carromWinner=left[0]==0?0:1;
+ if(carromQueenState==1){if(carromLastTeam==carromTeamOfPlayer(turn)&&carromOwnPocketed){carromQueenState=2;queenCovered=true;}else carromRespotQueen();}
+ int left[3]={0,0,0};for(int i=0;i<18;i++)if(!carromPocketed[i])left[carromCoinTeam(i)]++;
+ int winningTeam=carromTeamOfPlayer(turn);if(left[winningTeam]==0&&carromQueenState==2&&carromLastTeam==winningTeam)carromWinner=winningTeam;
  bool keep=carromOwnPocketed||queenCovered;
  if(!keep&&carromWinner<0)turn=(turn+1)%((playerCount==1)?2:playerCount);
  carromPlaceStriker();InvalidateRect(hwndMain,nullptr,FALSE);
@@ -190,7 +189,7 @@ static void carromStep(){
 }
 static int snakePlayerTotal(){return playerCount==1?2:playerCount;}
 static int snakeResolve(int p){for(int i=0;i<14;i++)if(snakeJumps[i][0]==p)return snakeJumps[i][1];return p;}
-static void snakeRollForTurn(){if(snakeWinner>=0)return;dice=rand()%6+1;int next=snakePosition[turn]+dice;if(next<=100){snakePosition[turn]=snakeResolve(next);if(snakePosition[turn]==100)snakeWinner=turn;}moves++;if(dice!=6&&snakeWinner<0)turn=(turn+1)%snakePlayerTotal();InvalidateRect(hwndMain,nullptr,FALSE);}
+static void snakeRollForTurn(){if(snakeWinner>=0)return;dice=rand()%6+1;int next=snakePosition[turn]+dice;if(next<=1000){snakePosition[turn]=snakeResolve(next);if(snakePosition[turn]==1000)snakeWinner=turn;}moves++;if(dice!=6&&snakeWinner<0)turn=(turn+1)%snakePlayerTotal();InvalidateRect(hwndMain,nullptr,FALSE);}
 
 static const int ludoPath[52][2]={
  {1,1},{1,2},{1,3},{1,4},{1,5},{1,6},{1,7},{1,8},{1,9},{1,10},{1,11},{1,12},{1,13},
@@ -512,6 +511,7 @@ static void poolStep(){
 }
 
 static int discPlayerTotal(){return playerCount==1?2:playerCount;}
+static int discObjectCount(){return discPlayerTotal()*3;}
 static void discPlaceStriker(){
  int side=turn%4;
  if(side==0)discBalls[0]={discX+discW/2,discY+discH-40};
@@ -520,12 +520,11 @@ static void discPlaceStriker(){
  else discBalls[0]={discX+40,discY+discH/2};
 }
 static void discReset(){
- ballCount=13;discMoving=false;discFoul=false;discWinner=-1;
- for(int i=0;i<13;i++){discVX[i]=discVY[i]=0;discPocketed[i]=discShotPocketed[i]=false;}
- for(int p=0;p<4;p++)for(int k=0;k<3;k++){
-  int i=1+p*3+k;
-  discBalls[i]={discX+discW/2+(p%2?1:-1)*(k-1)*27,
-                discY+discH/2+(p<2?-1:1)*(35+(k%2)*20)};
+ ballCount=discObjectCount()+1;discMoving=false;discFoul=false;discWinner=-1;
+ for(int i=0;i<13;i++){discVX[i]=discVY[i]=0;discPocketed[i]=(i>discObjectCount());discShotPocketed[i]=false;}
+ const double cx=discX+discW/2.0,cy=discY+discH/2.0;
+ for(int p=0;p<discPlayerTotal();p++)for(int k=0;k<3;k++){int i=1+p*3+k;double off=(k-1)*29.0;
+  if(p==0)discBalls[i]={(LONG)(cx+off),(LONG)(cy-62)};else if(p==1)discBalls[i]={(LONG)(cx+62),(LONG)(cy+off)};else if(p==2)discBalls[i]={(LONG)(cx-off),(LONG)(cy+62)};else discBalls[i]={(LONG)(cx-62),(LONG)(cy-off)};
  }
  discPlaceStriker();
 }
@@ -538,7 +537,7 @@ static bool discPocketAt(double x,double y){
 static void discStartAI(){
  if(playerCount!=1||turn!=1||discWinner>=0||discMoving)return;
  int target=-1;double best=1e12;
- for(int i=1;i<13;i++)if(!discPocketed[i]&&(i-1)/3==turn){
+ for(int i=1;i<=discObjectCount();i++)if(!discPocketed[i]&&(i-1)/3==turn){
   double d=hypot((double)discBalls[i].x-discBalls[0].x,(double)discBalls[i].y-discBalls[0].y);
   if(d<best){best=d;target=i;}
  }
@@ -550,10 +549,10 @@ static void discStartAI(){
 }
 static void discFinishShot(){
  bool own=false;
- for(int i=1;i<13;i++)if(discShotPocketed[i]&&(i-1)/3==turn)own=true;
+ for(int i=1;i<=discObjectCount();i++)if(discShotPocketed[i]&&(i-1)/3==turn)own=true;
  if(discShotPocketed[0]){discFoul=true;discPocketed[0]=false;discPlaceStriker();}
- for(int i=1;i<13;i++)if(discShotPocketed[i]&&(i-1)/3!=turn)discFoul=true;
- int remaining=0;for(int i=1;i<13;i++)if((i-1)/3==turn&&!discPocketed[i])remaining++;
+ for(int i=1;i<=discObjectCount();i++)if(discShotPocketed[i]&&(i-1)/3!=turn)discFoul=true;
+ int remaining=0;for(int i=1;i<=discObjectCount();i++)if((i-1)/3==turn&&!discPocketed[i])remaining++;
  if(remaining==0&&!discFoul)discWinner=turn;
  if(discWinner<0&&(discFoul||!own))turn=(turn+1)%discPlayerTotal();
  for(int i=0;i<13;i++)discShotPocketed[i]=false;
@@ -565,7 +564,7 @@ static void discStep(){
  if(!discMoving)return;
  bool moving=false;
  const double left=discX+27,right=discX+discW-27,top=discY+27,bottom=discY+discH-27;
- for(int i=0;i<13;i++)if(!discPocketed[i]){
+ for(int i=0;i<=discObjectCount();i++)if(!discPocketed[i]){
   discBalls[i].x+=(LONG)discVX[i];discBalls[i].y+=(LONG)discVY[i];
   if(discPocketAt(discBalls[i].x,discBalls[i].y)){
    discPocketed[i]=true;discShotPocketed[i]=true;discVX[i]=discVY[i]=0;continue;
@@ -577,7 +576,7 @@ static void discStep(){
   discVX[i]*=0.990;discVY[i]*=0.990;
   if(fabs(discVX[i])+fabs(discVY[i])>0.10)moving=true;else discVX[i]=discVY[i]=0;
  }
- for(int i=0;i<13;i++)if(!discPocketed[i])for(int j=i+1;j<13;j++)if(!discPocketed[j]){
+ for(int i=0;i<=discObjectCount();i++)if(!discPocketed[i])for(int j=i+1;j<=discObjectCount();j++)if(!discPocketed[j]){
   double dx=discBalls[j].x-discBalls[i].x,dy=discBalls[j].y-discBalls[i].y,d=hypot(dx,dy);
   if(d>0&&d<discR*2){
    double nx=dx/d,ny=dy/d,rel=(discVX[i]-discVX[j])*nx+(discVY[i]-discVY[j])*ny;
@@ -589,7 +588,7 @@ static void discStep(){
  }
  if(!moving){
   discMoving=false;
-  for(int i=0;i<13;i++)if(!discPocketed[i]&&(fabs(discVX[i])+fabs(discVY[i])>0.10))discMoving=true;
+  for(int i=0;i<=discObjectCount();i++)if(!discPocketed[i]&&(fabs(discVX[i])+fabs(discVY[i])>0.10))discMoving=true;
   if(!discMoving)discFinishShot();
  }
  InvalidateRect(hwndMain,nullptr,FALSE);
@@ -865,9 +864,9 @@ void drawGame(HDC h){
  const wchar_t* title=gameNames[(int)game-1];header(h,title);
  text(h,36,164,playerCount==1?L"1 PLAYER VS COMPUTER  •  ESC: game room":std::to_wstring(playerCount)+L" PLAYERS  •  Pass the device  •  ESC: game room",14,muted);
  if(game==SNAKES){
-  int x0=300,y0=205,sz=54;
-  for(int r=0;r<10;r++)for(int c=0;c<10;c++){int n=(r%2==0)?(r*10+c+1):(r*10+10-c);int x=x0+c*sz,y=y0+(9-r)*sz;fill(h,x,y,sz,sz,((r+c)&1)?RGB(42,112,99):RGB(47,68,92));outline(h,x,y,sz,sz,bg,1);text(h,x+5,y+5,std::to_wstring(n),12,ink);}
-  auto cell=[&](int n){int row=(n-1)/10,col=(row%2==0)?(n-1)%10:9-(n-1)%10;return POINT{x0+col*sz+sz/2,y0+(9-row)*sz+sz/2};};
+  int x0=285,y0=210,cols=40,rows=25,sz=16;
+  for(int r=0;r<rows;r++)for(int c=0;c<cols;c++){int n=(r%2==0)?(r*cols+c+1):(r*cols+cols-c);int x=x0+c*sz,y=y0+(rows-1-r)*sz;fill(h,x,y,sz,sz,((r+c)&1)?RGB(42,112,99):RGB(47,68,92));outline(h,x,y,sz,sz,bg,1);if(n%20==0)text(h,x+1,y+3,std::to_wstring(n),7,ink);}
+  auto cell=[&](int n){int row=(n-1)/cols,col=(row%2==0)?(n-1)%cols:cols-1-(n-1)%cols;return POINT{x0+col*sz+sz/2,y0+(rows-1-row)*sz+sz/2};};
   for(int i=0;i<14;i++){POINT a=cell(snakeJumps[i][0]),b=cell(snakeJumps[i][1]);bool ladder=snakeJumps[i][1]>snakeJumps[i][0];COLORREF cc=ladder?RGB(239,190,91):RGB(226,105,112);line(h,a.x,a.y,b.x,b.y,cc,ladder?5:8);if(ladder){for(int k=1;k<5;k++){int xx=a.x+(b.x-a.x)*k/5,yy=a.y+(b.y-a.y)*k/5;line(h,xx-5,yy,xx+5,yy,RGB(255,230,164),2);}}}
   for(int p=0;p<snakePlayerTotal();p++)if(snakePosition[p]>0){POINT q=cell(snakePosition[p]);circle(h,q.x+(p%2?9:-9),q.y+(p>=2?8:-8),10,playerColors[p]);}
   pixelPanel(h,34,218,220,290);text(h,50,237,L"Roll dice",17,accent,true);drawDice(h,50,270,60,dice);
@@ -984,7 +983,7 @@ void drawGame(HDC h){
    for(int i=0;i<4;i++){circle(h,px[i],py[i],22,RGB(5,10,16));circle(h,px[i],py[i],16,RGB(0,0,0));}
    line(h,x+40,y+hh/2,x+w-40,y+hh/2,RGB(87,156,157),1);
    for(int p=0;p<4;p++){int cx=p<2?x+w/2:(p==2?x+40:x+w-40);int cy=p==0?y+38:p==1?y+hh-38:y+hh/2;circle(h,cx,cy,20,RGB(223,201,156));circle(h,cx,cy,2,RGB(115,78,51));}
-   for(int i=1;i<13;i++)if(!discPocketed[i]){COLORREF co=playerColors[(i-1)/3];circle(h,discBalls[i].x+3,discBalls[i].y+4,discR,RGB(8,17,23));circle(h,discBalls[i].x,discBalls[i].y,discR,co);circle(h,discBalls[i].x-4,discBalls[i].y-4,4,RGB(255,255,255));circle(h,discBalls[i].x,discBalls[i].y,4,RGB(239,230,207));}
+   for(int i=1;i<=discObjectCount();i++)if(!discPocketed[i]){COLORREF co=playerColors[(i-1)/3];circle(h,discBalls[i].x+3,discBalls[i].y+4,discR,RGB(8,17,23));circle(h,discBalls[i].x,discBalls[i].y,discR,co);circle(h,discBalls[i].x-4,discBalls[i].y-4,4,RGB(255,255,255));circle(h,discBalls[i].x,discBalls[i].y,4,RGB(239,230,207));}
    if(!discPocketed[0]){circle(h,discBalls[0].x+3,discBalls[0].y+4,discR+2,RGB(8,17,23));circle(h,discBalls[0].x,discBalls[0].y,discR+1,RGB(246,238,214));circle(h,discBalls[0].x-4,discBalls[0].y-4,4,RGB(255,255,255));}
    if(dragging){line(h,discBalls[0].x,discBalls[0].y,dragNow.x,dragNow.y,RGB(255,240,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
    text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);
