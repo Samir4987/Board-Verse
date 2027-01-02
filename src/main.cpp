@@ -1026,6 +1026,41 @@ void drawGame(HDC h){
  text(h,36,620,L"R = restart     ESC = game room     M = music on/off     Click / drag",14,muted);
 }
 void paint(){PAINTSTRUCT ps;HDC h=BeginPaint(hwndMain,&ps);RECT rc;GetClientRect(hwndMain,&rc);pixelBackdrop(h,rc.right,rc.bottom);if(game==MENU)drawMenu(h);else drawGame(h);EndPaint(hwndMain,&ps);}
+static bool largeMoveLegal(int sr,int sc,int r,int c){
+ if(sr<0||sc<0||r<0||c<0||sr>=24||sc>=24||r>=24||c>=24||!activeCell(sr,sc)||!activeCell(r,c))return false;
+ int piece=board[sr][sc],dest=board[r][c];if(!piece)return false;
+ int owner=game==CHESS?(piece-1)/6:(piece-1)/2;
+ int type=game==CHESS?(piece-1)%6+1:(piece-1)%2+1;
+ if(dest&&(game==CHESS?(dest-1)/6:(dest-1)/2)==owner)return false;
+ int dr=r-sr,dc=c-sc,ar=abs(dr),ac=abs(dc);if(!ar&&!ac)return false;
+ if(game==CHECKERS){
+  int fr=0,fc=0;
+  if(playerCount==4){if(owner==0)fr=1;else if(owner==1)fc=-1;else if(owner==2)fr=-1;else fc=1;}
+  else{if(owner==0)fr=1;else if(owner==1){fr=1;fc=1;}else{fr=1;fc=-1;}}
+  if(type==2){if(ar!=ac)return false;}
+  else if(dr==fr&&dc==fc&&!dest)return true;
+  else if(dr==2*fr&&dc==2*fc&&dest==0){int mr=sr+fr,mc=sc+fc;return board[mr][mc]&&((game==CHECKERS?(board[mr][mc]-1)/2:(board[mr][mc]-1)/6)!=owner);}
+  else return false;
+ }else{
+  if(type==1){
+   int fr=0,fc=0;
+   if(playerCount==4){if(owner==0)fr=1;else if(owner==1)fc=-1;else if(owner==2)fr=-1;else fc=1;}
+   else{if(owner==0)fr=1;else if(owner==1){fr=1;fc=1;}else{fr=1;fc=-1;}}
+   if(dr==fr&&dc==fc)return !dest;
+   if(dr==fr&&dc==2*fc&&!dest&&!board[sr+fr][sc+fc])return true;
+   if(dr==fr&&abs(dc-fc)==1)return dest!=0;
+   return false;
+  }
+  if(type==3)return (ar==2&&ac==1)||(ar==1&&ac==2);
+  if(type==6)return std::max(ar,ac)==1;
+  bool straight=(dr==0)!=(dc==0),diag=ar==ac;
+  if(type==2&&!straight)return false;if(type==4&&!diag)return false;if(type==5&&!straight&&!diag)return false;
+  int steps=std::max(ar,ac),rr=(dr>0)-(dr<0),cc=(dc>0)-(dc<0);
+  for(int k=1;k<steps;k++)if(board[sr+rr*k][sc+cc*k])return false;
+  return true;
+ }
+ return true;
+}
 void mouseDown(int x,int y){
  if(game==MENU){
   if(x>=650&&x<=970&&y>=153&&y<=195){playerCount++;if(playerCount>4)playerCount=1;aiEnabled=(playerCount==1);InvalidateRect(hwndMain,nullptr,FALSE);return;}
@@ -1089,7 +1124,7 @@ void mouseDown(int x,int y){
   int c=(x-boardX)/cellSize,r=(y-boardY)/cellSize;
   if(c<0||c>=boardSize||r<0||r>=boardSize||!activeCell(r,c))return;
   if(selected<0){if(board[r][c]){int owner=game==CHESS?(board[r][c]-1)/6:(board[r][c]-1)/2;if(owner==turn)selected=r*boardSize+c;}}
-  else{int sr=selected/boardSize,sc=selected%boardSize;if(sr!=r||sc!=c){board[r][c]=board[sr][sc];board[sr][sc]=0;turn=(turn+1)%playerCount;moves++;aiTurn();}selected=-1;}
+  else{int sr=selected/boardSize,sc=selected%boardSize;if(largeMoveLegal(sr,sc,r,c)){int moving=board[sr][sc],captured=board[r][c];if(game==CHESS&&captured&&(captured-1)%6+1==6)chessWinner=turn;board[r][c]=moving;board[sr][sc]=0;turn=(turn+1)%playerCount;moves++;aiTurn();}selected=-1;}
   InvalidateRect(hwndMain,nullptr,FALSE);return;
  }
  if(game==CARROM){
