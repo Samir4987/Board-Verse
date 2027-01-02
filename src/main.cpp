@@ -335,7 +335,7 @@ static bool loadPictureAsset(const std::wstring& path,std::unique_ptr<PictureAss
   if(SUCCEEDED(hr))source=scaler;
  }
  if(SUCCEEDED(hr))hr=pictureFactory->CreateFormatConverter(&converter);
- if(SUCCEEDED(hr))hr=converter->Initialize(source,&GUID_WICPixelFormat32bppPBGRA,
+ if(SUCCEEDED(hr))hr=converter->Initialize(source,GUID_WICPixelFormat32bppPBGRA,
       WICBitmapDitherTypeNone,nullptr,0.0,WICBitmapPaletteTypeCustom);
  const UINT stride=width*4;
  std::vector<BYTE> pixels((size_t)stride*height);
