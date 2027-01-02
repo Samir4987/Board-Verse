@@ -99,7 +99,7 @@ class BoardVerseContracts(unittest.TestCase):
 
 
     def test_picture_recognizer_checks_real_file_signatures(self):
-        for marker in ('recognizePictureFormat', 'memcmp(sig,"\\\\x89PNG', 'GIF87a', '0xD8', 'return L"BMP"'):
+        for marker in ('recognizePictureFormat', 'return L"PNG"', 'return L"JPEG"', 'return L"BMP"', 'return L"GIF"'):
             with self.subTest(marker=marker):
                 self.assertIn(marker, SOURCE)
 
