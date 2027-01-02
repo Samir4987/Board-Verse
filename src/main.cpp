@@ -12,6 +12,10 @@
 #include <cstdlib>
 #include <ctime>
 #include <algorithm>
+#include <memory>
+#include <cstring>
+#include <commdlg.h>
+#include <wincodec.h>
 
 enum Game { MENU, LUDO, SNAKES, POOL, CARROM, CHECKERS, CHESS, DISCPOOL };
 static Game game = MENU;
@@ -56,6 +60,21 @@ static double carromPX[20]={},carromPY[20]={};
 static bool carromMoving=false,carromShotPocketed=false,carromOwnPocketed=false;
 static int carromWinner=-1,carromQueenState=0,carromLastTeam=-1;
 static bool carromPocketed[19]={};
+
+// Local picture library: images are decoded once and kept as small premultiplied
+// 32-bit DIBs so the game can draw them through ordinary Win32 GDI.
+struct PictureAsset {
+ std::wstring path,format;
+ UINT width=0,height=0;
+ HBITMAP bitmap=nullptr;
+ HDC dc=nullptr;
+ ~PictureAsset(){if(dc)DeleteDC(dc);if(bitmap)DeleteObject(bitmap);}
+};
+static IWICImagingFactory* pictureFactory=nullptr;
+static bool pictureComInitialized=false;
+static std::vector<std::unique_ptr<PictureAsset>> pictureLibrary;
+static int piecePicture[24][24]={}; // 0 = built-in sprite; otherwise pictureLibrary index + 1.
+static const size_t MAX_PICTURE_LIBRARY=96;
 static int carromTeamOfPlayer(int p){return playerCount==3?p:p%2;}
 static int carromCoinTeam(int i){return playerCount==3?i/6:(i<9?0:1);}
 static int carromBoardX=245,carromBoardY=170,carromBoardSize=500;
@@ -265,6 +284,120 @@ void text(HDC h,int x,int y,const std::wstring&s,int size=20,COLORREF c=ink,bool
 void circle(HDC h,int x,int y,int r,COLORREF c){HBRUSH b=CreateSolidBrush(c);HPEN p=CreatePen(PS_SOLID,1,c);auto ob=SelectObject(h,b);auto op=SelectObject(h,p);Ellipse(h,x-r,y-r,x+r,y+r);SelectObject(h,ob);SelectObject(h,op);DeleteObject(b);DeleteObject(p);}
 void line(HDC h,int x1,int y1,int x2,int y2,COLORREF c,int width=2){HPEN p=CreatePen(PS_SOLID,width,c);auto o=SelectObject(h,p);MoveToEx(h,x1,y1,nullptr);LineTo(h,x2,y2);SelectObject(h,o);DeleteObject(p);}
 COLORREF shade(COLORREF c,int d){return RGB(std::clamp(GetRValue(c)+d,0,255),std::clamp(GetGValue(c)+d,0,255),std::clamp(GetBValue(c)+d,0,255));}
+
+static bool initPictureSystem(){
+ HRESULT initHr=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+ if(SUCCEEDED(initHr))pictureComInitialized=true;
+ else if(initHr!=RPC_E_CHANGED_MODE)return false;
+ HRESULT hr=CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,
+                             IID_PPV_ARGS(&pictureFactory));
+ return SUCCEEDED(hr)&&pictureFactory;
+}
+static void shutdownPictureSystem(){
+ pictureLibrary.clear();
+ if(pictureFactory){pictureFactory->Release();pictureFactory=nullptr;}
+ if(pictureComInitialized){CoUninitialize();pictureComInitialized=false;}
+}
+static std::wstring recognizePictureFormat(const std::wstring& path){
+ HANDLE f=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                      nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+ if(f==INVALID_HANDLE_VALUE)return L"";
+ BYTE sig[12]={};DWORD got=0;BOOL ok=ReadFile(f,sig,sizeof(sig),&got,nullptr);CloseHandle(f);
+ if(!ok)return L"";
+ if(got>=8&&memcmp(sig,"\x89PNG\r\n\x1a\n",8)==0)return L"PNG";
+ if(got>=3&&sig[0]==0xFF&&sig[1]==0xD8&&sig[2]==0xFF)return L"JPEG";
+ if(got>=2&&sig[0]=='B'&&sig[1]=='M')return L"BMP";
+ if(got>=6&&(memcmp(sig,"GIF87a",6)==0||memcmp(sig,"GIF89a",6)==0))return L"GIF";
+ return L"";
+}
+static bool loadPictureAsset(const std::wstring& path,std::unique_ptr<PictureAsset>& result,std::wstring& error){
+ if(!pictureFactory){error=L"Windows picture support could not be initialized.";return false;}
+ const std::wstring format=recognizePictureFormat(path);
+ if(format.empty()){error=L"Unrecognized image data. Use a valid PNG, JPG/JPEG, BMP, or GIF file.";return false;}
+ IWICBitmapDecoder* decoder=nullptr;IWICBitmapFrameDecode* frame=nullptr;
+ IWICBitmapScaler* scaler=nullptr;IWICFormatConverter* converter=nullptr;
+ HRESULT hr=pictureFactory->CreateDecoderFromFilename(path.c_str(),nullptr,GENERIC_READ,
+                                                       WICDecodeMetadataCacheOnLoad,&decoder);
+ if(SUCCEEDED(hr))hr=decoder->GetFrame(0,&frame);
+ UINT sourceW=0,sourceH=0;
+ if(SUCCEEDED(hr))hr=frame->GetSize(&sourceW,&sourceH);
+ if(FAILED(hr)||sourceW==0||sourceH==0||sourceW>32768||sourceH>32768){
+  if(converter)converter->Release();if(scaler)scaler->Release();if(frame)frame->Release();if(decoder)decoder->Release();
+  error=L"The image could not be decoded or has invalid dimensions.";return false;
+ }
+ const double scale=std::min(1.0,256.0/(double)std::max(sourceW,sourceH));
+ const UINT width=std::max(1u,(UINT)lround(sourceW*scale));
+ const UINT height=std::max(1u,(UINT)lround(sourceH*scale));
+ IWICBitmapSource* source=frame;
+ if(width!=sourceW||height!=sourceH){
+  hr=pictureFactory->CreateBitmapScaler(&scaler);
+  if(SUCCEEDED(hr))hr=scaler->Initialize(frame,width,height,WICBitmapInterpolationModeFant);
+  if(SUCCEEDED(hr))source=scaler;
+ }
+ if(SUCCEEDED(hr))hr=pictureFactory->CreateFormatConverter(&converter);
+ if(SUCCEEDED(hr))hr=converter->Initialize(source,&GUID_WICPixelFormat32bppPBGRA,
+      WICBitmapDitherTypeNone,nullptr,0.0,WICBitmapPaletteTypeCustom);
+ const UINT stride=width*4;
+ std::vector<BYTE> pixels((size_t)stride*height);
+ if(SUCCEEDED(hr))hr=converter->CopyPixels(nullptr,stride,(UINT)pixels.size(),pixels.data());
+ if(converter)converter->Release();if(scaler)scaler->Release();if(frame)frame->Release();if(decoder)decoder->Release();
+ if(FAILED(hr)){error=L"The image decoder rejected this file.";return false;}
+ BITMAPINFO bmi{};bmi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+ bmi.bmiHeader.biWidth=(LONG)width;bmi.bmiHeader.biHeight=-(LONG)height;
+ bmi.bmiHeader.biPlanes=1;bmi.bmiHeader.biBitCount=32;bmi.bmiHeader.biCompression=BI_RGB;
+ HDC imageDC=CreateCompatibleDC(nullptr);void* bits=nullptr;
+ if(!imageDC){error=L"Windows could not allocate an image surface.";return false;}
+ HBITMAP bitmap=CreateDIBSection(imageDC,&bmi,DIB_RGB_COLORS,&bits,nullptr,0);
+ if(!bitmap||!bits){if(bitmap)DeleteObject(bitmap);DeleteDC(imageDC);error=L"Windows could not allocate the image bitmap.";return false;}
+ memcpy(bits,pixels.data(),pixels.size());
+ if(!SelectObject(imageDC,bitmap)){DeleteObject(bitmap);DeleteDC(imageDC);error=L"Windows could not prepare the image bitmap.";return false;}
+ auto asset=std::make_unique<PictureAsset>();
+ asset->path=path;asset->format=format;asset->width=width;asset->height=height;
+ asset->bitmap=bitmap;asset->dc=imageDC;result=std::move(asset);return true;
+}
+static void drawPiecePicture(HDC h,int pictureId,int x,int y,int w,int height){
+ if(pictureId<=0||(size_t)pictureId>pictureLibrary.size()||w<=0||height<=0)return;
+ const PictureAsset& image=*pictureLibrary[(size_t)pictureId-1];
+ if(!image.dc||!image.width||!image.height)return;
+ const double scale=std::min((double)w/image.width,(double)height/image.height);
+ const int dw=std::max(1,(int)lround(image.width*scale));
+ const int dh=std::max(1,(int)lround(image.height*scale));
+ const int dx=x+(w-dw)/2,dy=y+(height-dh)/2;
+ BLENDFUNCTION blend{AC_SRC_OVER,0,255,AC_SRC_ALPHA};
+ AlphaBlend(h,dx,dy,dw,dh,image.dc,0,0,(int)image.width,(int)image.height,blend);
+}
+static void movePiecePicture(int fromR,int fromC,int toR,int toC){
+ if(fromR<0||fromC<0||toR<0||toC<0||fromR>=24||fromC>=24||toR>=24||toC>=24)return;
+ piecePicture[toR][toC]=piecePicture[fromR][fromC];piecePicture[fromR][fromC]=0;
+}
+static void importPictureForSelectedPiece(){
+ if(selected<0||boardSize<=0){MessageBoxW(hwndMain,L"Select a Chess or Checkers piece first.",L"BOARDVERSE Pictures",MB_OK|MB_ICONINFORMATION);return;}
+ const int r=selected/boardSize,c=selected%boardSize;
+ if(r<0||c<0||r>=boardSize||c>=boardSize||!board[r][c]){
+  MessageBoxW(hwndMain,L"The selected square does not contain a piece.",L"BOARDVERSE Pictures",MB_OK|MB_ICONINFORMATION);return;
+ }
+ if(pictureLibrary.size()>=MAX_PICTURE_LIBRARY){
+  MessageBoxW(hwndMain,L"The in-memory picture library is full (96 images). Restart BOARDVERSE to clear it.",L"BOARDVERSE Pictures",MB_OK|MB_ICONWARNING);return;
+ }
+ wchar_t path[32768]={};
+ static const wchar_t filter[]=L"Supported pictures\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0All files\0*.*\0\0";
+ OPENFILENAMEW ofn{};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=hwndMain;
+ ofn.lpstrFilter=filter;ofn.lpstrFile=path;ofn.nMaxFile=(DWORD)(sizeof(path)/sizeof(path[0]));
+ ofn.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_HIDEREADONLY|OFN_EXPLORER;
+ ofn.lpstrTitle=L"Choose a picture for this piece";
+ if(!GetOpenFileNameW(&ofn))return;
+ std::unique_ptr<PictureAsset> asset;std::wstring error;
+ if(!loadPictureAsset(path,asset,error)){MessageBoxW(hwndMain,error.c_str(),L"BOARDVERSE Pictures",MB_OK|MB_ICONWARNING);return;}
+ const int id=(int)pictureLibrary.size()+1;
+ pictureLibrary.push_back(std::move(asset));piecePicture[r][c]=id;
+ InvalidateRect(hwndMain,nullptr,FALSE);
+}
+static void removePictureFromSelectedPiece(){
+ if(selected<0||boardSize<=0)return;
+ const int r=selected/boardSize,c=selected%boardSize;
+ if(r<0||c<0||r>=boardSize||c>=boardSize)return;
+ piecePicture[r][c]=0;InvalidateRect(hwndMain,nullptr,FALSE);
+}
 void gemMark(HDC h,int x,int y,int r,COLORREF c){
  POINT p[4]={{x,y-r},{x+r,y},{x,y+r},{x-r,y}};
  HBRUSH b=CreateSolidBrush(c);HPEN pen=CreatePen(PS_SOLID,1,shade(c,55));auto ob=SelectObject(h,b);auto op=SelectObject(h,pen);Polygon(h,p,4);SelectObject(h,ob);SelectObject(h,op);DeleteObject(b);DeleteObject(pen);
@@ -598,7 +731,7 @@ void resetGame(Game g){
  game=g;startMusic(g);turn=0;dice=1;selected=-1;moves=0;checkWinner=-1;checkChain=false;chessWinner=-1;chessDraw=0;castleWK=castleWQ=castleBK=castleBQ=true;epRow=epCol=-1;
  for(int &v:score)v=0;for(int &v:token)v=0;
  for(auto &p:ludoProgress)for(int &v:p)v=-1;ludoHasRolled=false;ludoWinner=-1;for(int &v:snakePosition)v=0;snakeWinner=-1;
- for(auto &row:board)for(int &v:row)v=0;
+ for(auto &row:board)for(int &v:row)v=0;for(auto &row:piecePicture)for(int &id:row)id=0;
  boardSize=(g==CHECKERS||g==CHESS)?((playerCount>=3)?24:8):8;
  cellSize=(boardSize==24)?19:62;boardX=(boardSize==24)?275:290;boardY=200;
  if(g==CHECKERS||g==CHESS){
@@ -697,7 +830,10 @@ static bool applyChessMove(int fr,int fc,int tr,int tc){
  if(chessType(moving)==2&&fr==(turn==0?7:0)){if(fc==0){if(turn==0)castleWQ=false;else castleBQ=false;}if(fc==7){if(turn==0)castleWK=false;else castleBK=false;}}
  if(chessType(captured)==2&&tr==(turn==0?0:7)){if(tc==0){if(turn==1)castleWQ=false;else castleBQ=false;}if(tc==7){if(turn==1)castleWK=false;else castleBK=false;}}
  epRow=epCol=-1;if(chessType(moving)==1&&abs(tr-fr)==2){epRow=(tr+fr)/2;epCol=fc;}
- rawChessMove(*it);moves++;selected=-1;
+ movePiecePicture(fr,fc,tr,tc);
+  if(it->ep)piecePicture[fr][tc]=0;
+  if(it->castle){if(tc==6)movePiecePicture(tr,7,tr,5);else if(tc==2)movePiecePicture(tr,0,tr,3);}
+  rawChessMove(*it);moves++;selected=-1;
  turn=1-turn;
  auto replies=legalChessMoves(turn);
  if(replies.empty()){if(kingInCheck(turn))chessWinner=1-turn;else chessDraw=1;}
@@ -769,8 +905,9 @@ static bool applyCheckMove(int sr,int sc,int dr,int dc){
  auto it=std::find_if(opts.begin(),opts.end(),[&](const CheckMove&m){return m.r==dr&&m.c==dc;});
  if(it==opts.end())return false;
  int piece=board[sr][sc];bool promoted=(piece==1&&dr==7)||(piece==3&&dr==0);
+ movePiecePicture(sr,sc,dr,dc);
  board[dr][dc]=promoted?piece+1:piece;board[sr][sc]=0;
- if(it->capture)board[it->cr][it->cc]=0;
+ if(it->capture){board[it->cr][it->cc]=0;piecePicture[it->cr][it->cc]=0;}
  moves++;
  // In American checkers, reaching the king row ends the turn immediately.
  if(promoted){finishCheckTurn();return true;}
@@ -936,7 +1073,8 @@ void drawGame(HDC h){
     int owner=game==CHESS?(v-1)/6:(v-1)/2;
     int type=game==CHESS?(v-1)%6+1:(v-1)%2+1;
     COLORREF co=playerColors[owner%4];int cx=sx+cs/2,cy=sy+cs/2;
-    if(game==CHESS)drawChessSprite(h,cx,cy,cs,type,co,owner%4==1);
+    if(piecePicture[r][c]>0)drawPiecePicture(h,piecePicture[r][c],sx+2,sy+2,cs-4,cs-4);
+    else if(game==CHESS)drawChessSprite(h,cx,cy,cs,type,co,owner%4==1);
     else drawCheckSprite(h,cx,cy,cs,co,type==2);
    }
   }
@@ -947,6 +1085,17 @@ void drawGame(HDC h){
   text(h,36,454,game==CHECKERS?L"Legal moves + compulsory captures":L"Legal chess moves + king safety",14,muted);
   if(playerCount==3)text(h,36,476,L"Triangle: 3 home edges (prototype)",13,muted);
   if(playerCount==4)text(h,36,476,L"Cross: four 6x6 corners off (prototype)",13,muted);
+   pixelFrame(h,34,505,220,38,RGB(48,73,91),RGB(126,159,170),RGB(12,23,37));
+   fill(h,39,510,210,28,RGB(31,75,83));text(h,53,516,L"IMPORT PICTURE",14,RGB(151,235,207),true);
+   pixelFrame(h,34,550,220,34,RGB(48,73,91),RGB(126,159,170),RGB(12,23,37));
+   fill(h,39,555,210,24,RGB(48,58,73));text(h,53,559,L"REMOVE PICTURE",12,RGB(225,211,181),true);
+   std::wstring pictureStatus=L"Select a piece first";
+   if(selected>=0){int sr=selected/boardSize,sc=selected%boardSize;
+    if(sr>=0&&sc>=0&&sr<boardSize&&sc<boardSize&&piecePicture[sr][sc]>0){
+     int id=piecePicture[sr][sc];if((size_t)id<=pictureLibrary.size())pictureStatus=L"Image assigned: "+pictureLibrary[id-1]->format;
+    }else pictureStatus=L"Selected piece: built-in sprite";
+   }
+   text(h,36,592,pictureStatus,11,muted,true);
  }else{
   if(game==CARROM){
    int x=carromBoardX,y=carromBoardY,w=carromBoardSize;
@@ -1066,6 +1215,10 @@ void mouseDown(int x,int y){
   if(x>=650&&x<=970&&y>=153&&y<=195){playerCount++;if(playerCount>4)playerCount=1;aiEnabled=(playerCount==1);InvalidateRect(hwndMain,nullptr,FALSE);return;}
   for(int i=0;i<7;i++){int col=i%3,row=i/3,xx=36+col*310,yy=215+row*145;if(x>=xx&&x<=xx+282&&y>=yy&&y<=yy+116){resetGame((Game)(i+1));return;}}return;
  }
+ if((game==CHESS||game==CHECKERS)&&x>=34&&x<=254){
+  if(y>=505&&y<=543){importPictureForSelectedPiece();return;}
+  if(y>=550&&y<=584){removePictureFromSelectedPiece();return;}
+ }
  if(game==SNAKES){if(snakeWinner<0&&x>=35&&x<=125&&y>=255&&y<=345){snakeRollForTurn();if(playerCount==1&&turn==1&&snakeWinner<0)aiTurn();}return;}
  if(game==LUDO){
   if(ludoWinner>=0)return;
@@ -1124,7 +1277,7 @@ void mouseDown(int x,int y){
   int c=(x-boardX)/cellSize,r=(y-boardY)/cellSize;
   if(c<0||c>=boardSize||r<0||r>=boardSize||!activeCell(r,c))return;
   if(selected<0){if(board[r][c]){int owner=game==CHESS?(board[r][c]-1)/6:(board[r][c]-1)/2;if(owner==turn)selected=r*boardSize+c;}}
-  else{int sr=selected/boardSize,sc=selected%boardSize;if(largeMoveLegal(sr,sc,r,c)){int moving=board[sr][sc],captured=board[r][c];if(game==CHESS&&captured&&(captured-1)%6+1==6)chessWinner=turn;board[r][c]=moving;board[sr][sc]=0;turn=(turn+1)%playerCount;moves++;aiTurn();}selected=-1;}
+  else{int sr=selected/boardSize,sc=selected%boardSize;if(largeMoveLegal(sr,sc,r,c)){int moving=board[sr][sc],captured=board[r][c];if(game==CHESS&&captured&&(captured-1)%6+1==6)chessWinner=turn;movePiecePicture(sr,sc,r,c);board[r][c]=moving;board[sr][sc]=0;turn=(turn+1)%playerCount;moves++;aiTurn();}selected=-1;}
   InvalidateRect(hwndMain,nullptr,FALSE);return;
  }
  if(game==CARROM){
@@ -1190,12 +1343,12 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
  case WM_MOUSEMOVE:if(dragging){dragNow={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};InvalidateRect(w,nullptr,FALSE);}return 0;
  case WM_LBUTTONUP:mouseUp(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));return 0;
  case WM_KEYDOWN:if(wp==VK_ESCAPE){game=MENU;startMusic(MENU);InvalidateRect(w,nullptr,FALSE);}else if(wp=='R'&&game!=MENU)resetGame(game);else if(wp=='M'){musicEnabled=!musicEnabled;if(musicEnabled)startMusic(game);else stopMusic();InvalidateRect(w,nullptr,FALSE);}return 0;
- case WM_DESTROY:stopMusic();KillTimer(w,1);PostQuitMessage(0);return 0;
+ case WM_DESTROY:stopMusic();KillTimer(w,1);shutdownPictureSystem();PostQuitMessage(0);return 0;
  }
  return DefWindowProcW(w,m,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
- srand((unsigned)time(nullptr));WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=nullptr;RegisterClassW(&wc);
+ srand((unsigned)time(nullptr));initPictureSystem();WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=inst;wc.lpszClassName=L"BOARDVERSE_WINDOW";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=nullptr;RegisterClassW(&wc);
  hwndMain=CreateWindowExW(0,wc.lpszClassName,L"BOARDVERSE - 2D Board Game Collection",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1020,750,nullptr,nullptr,inst,nullptr);
- if(!hwndMain)return 1;SetTimer(hwndMain,1,16,nullptr);startMusic(MENU);ShowWindow(hwndMain,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
+ if(!hwndMain){shutdownPictureSystem();return 1;}SetTimer(hwndMain,1,16,nullptr);startMusic(MENU);ShowWindow(hwndMain,show);MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }

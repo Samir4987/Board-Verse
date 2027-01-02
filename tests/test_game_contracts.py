@@ -98,5 +98,37 @@ class BoardVerseContracts(unittest.TestCase):
         self.assertIn("if(type==3)return (ar==2&&ac==1)||(ar==1&&ac==2)", SOURCE)
 
 
+    def test_picture_recognizer_checks_real_file_signatures(self):
+        for marker in ('recognizePictureFormat', 'memcmp(sig,"\\\\x89PNG', 'GIF87a', '0xD8', 'return L"BMP"'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, SOURCE)
+
+    def test_picture_decoder_uses_windows_wic_and_gdi_alpha_blending(self):
+        for marker in ('IWICImagingFactory', 'CreateDecoderFromFilename',
+                       'GUID_WICPixelFormat32bppPBGRA', 'CreateDIBSection',
+                       'AlphaBlend', 'MAX_PICTURE_LIBRARY=96'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, SOURCE)
+
+    def test_selected_board_piece_can_import_and_remove_a_picture(self):
+        for marker in ('importPictureForSelectedPiece', 'removePictureFromSelectedPiece',
+                       'GetOpenFileNameW', 'IMPORT PICTURE', 'REMOVE PICTURE'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, SOURCE)
+
+    def test_custom_piece_picture_moves_with_chess_and_checkers_pieces(self):
+        for marker in ('static int piecePicture[24][24]', 'movePiecePicture(fr,fc,tr,tc)',
+                       'movePiecePicture(sr,sc,dr,dc)',
+                       'drawPiecePicture(h,piecePicture[r][c]'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, SOURCE)
+
+    def test_picture_library_is_released_on_exit_and_build_links_native_apis(self):
+        self.assertIn('shutdownPictureSystem();', SOURCE)
+        build = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+        for lib in ('-lcomdlg32', '-lwindowscodecs', '-lole32', '-luuid', '-lmsimg32'):
+            with self.subTest(library=lib):
+                self.assertIn(lib, build)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
