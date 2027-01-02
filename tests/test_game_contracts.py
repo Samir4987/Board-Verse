@@ -92,5 +92,11 @@ class BoardVerseContracts(unittest.TestCase):
         self.assertIn("carromQueenState==2&&carromLastTeam==winningTeam", SOURCE)
         self.assertIn("static int carromCoinTeam(int i)", SOURCE)
 
+    def test_large_board_moves_use_rule_validation(self):
+        self.assertIn("static bool largeMoveLegal(", SOURCE)
+        self.assertIn("if(largeMoveLegal(sr,sc,r,c))", SOURCE)
+        self.assertIn("if(type==3)return (ar==2&&ac==1)||(ar==1&&ac==2)", SOURCE)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
