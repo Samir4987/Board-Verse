@@ -1,0 +1,76 @@
+"""Fast source-contract tests for BOARDVERSE's seven game implementations.
+
+These tests catch integration regressions in the shared Win32 source. They are
+not a substitute for interactive gameplay/physics testing on Windows.
+"""
+from pathlib import Path
+import re
+import unittest
+
+SOURCE = (Path(__file__).resolve().parents[1] / "src" / "main.cpp").read_text(encoding="utf-8")
+
+
+class BoardVerseContracts(unittest.TestCase):
+    def test_all_seven_games_are_registered(self):
+        names = ["Ludo", "Snake & Ladder", "Pool", "Carrom", "Checkers", "Chess", "Disc Pool"]
+        for name in names:
+            with self.subTest(game=name):
+                self.assertIn('L"' + name + '"', SOURCE)
+
+    def test_each_game_has_a_render_branch(self):
+        for game in ("LUDO", "SNAKE", "POOL", "CARROM", "CHECKERS", "CHESS", "DISCPOOL"):
+            with self.subTest(game=game):
+                self.assertRegex(SOURCE, r"game\s*==\s*" + game)
+
+    def test_each_game_has_an_input_path(self):
+        start = SOURCE.index("void mouseDown(")
+        end = SOURCE.index("void mouseUp(", start)
+        input_code = SOURCE[start:end]
+        for game in ("LUDO", "SNAKE", "POOL", "CARROM", "CHECKERS", "CHESS", "DISCPOOL"):
+            with self.subTest(game=game):
+                self.assertIn("game==" + game, input_code)
+
+    def test_each_game_is_resettable(self):
+        start = SOURCE.index("void resetGame(")
+        end = SOURCE.index("\n}", start)
+        reset_code = SOURCE[start:end]
+        for game in ("LUDO", "SNAKE", "POOL", "CARROM", "CHECKERS", "CHESS", "DISCPOOL"):
+            with self.subTest(game=game):
+                self.assertIn(game, reset_code)
+
+    def test_one_player_mode_has_an_opponent_seat(self):
+        for helper in ("ludoPlayerTotal", "snakePlayerTotal", "poolPlayerTotal", "discPlayerTotal"):
+            with self.subTest(helper=helper):
+                self.assertRegex(SOURCE, helper + r"\(\).*return playerCount==1\?2:playerCount")
+
+    def test_ludo_ai_seat_is_rendered(self):
+        self.assertIn("for(int p=0;p<ludoPlayerTotal();p++)", SOURCE)
+
+    def test_snake_and_ladder_requires_exact_finish(self):
+        self.assertIn("if(next<=100)", SOURCE)
+        self.assertIn("snakePosition[turn]==100", SOURCE)
+
+    def test_pool_and_carrom_have_independent_storage(self):
+        self.assertIn("static POINT carromCoins[19]", SOURCE)
+        self.assertIn("static POINT poolBalls[17]", SOURCE)
+        self.assertNotRegex(SOURCE, r"carromCoins\s*=\s*poolBalls")
+
+    def test_carrom_keeps_fractional_physics_positions(self):
+        self.assertIn("static double carromPX[20]", SOURCE)
+        self.assertIn("carromPX[i]+=carromVX[i]", SOURCE)
+
+    def test_pool_and_disc_pool_have_separate_motion_state(self):
+        self.assertIn("static double poolVX[17]", SOURCE)
+        self.assertIn("static double discVX[13]", SOURCE)
+        self.assertIn("static void poolStep()", SOURCE)
+        self.assertIn("static void discStep()", SOURCE)
+
+    def test_chess_and_checkers_have_legal_move_engines(self):
+        self.assertIn("legalChessMoves", SOURCE)
+        self.assertIn("checkMovesFrom", SOURCE)
+        self.assertIn("applyChessMove", SOURCE)
+        self.assertIn("applyCheckMove", SOURCE)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
