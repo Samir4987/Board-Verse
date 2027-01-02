@@ -285,7 +285,7 @@ void startMusic(Game which){
 }
 
 static const wchar_t* gameNames[]={L"Ludo",L"Snake & Ladder",L"Pool",L"Carrom",L"Checkers",L"Chess",L"Disc Pool"};
-static COLORREF bg=RGB(17,22,35),panel=RGB(29,38,57),ink=RGB(239,243,250),muted=RGB(159,174,196),accent=RGB(74,190,164);
+static COLORREF bg=RGB(47,34,25),panel=RGB(76,54,36),ink=RGB(247,235,207),muted=RGB(198,178,143),accent=RGB(220,174,83);
 static COLORREF playerColors[4]={RGB(235,230,215),RGB(42,48,62),RGB(214,95,85),RGB(80,155,220)};
 
 void fill(HDC h,int x,int y,int w,int he,COLORREF c){HBRUSH b=CreateSolidBrush(c);RECT r{x,y,x+w,y+he};FillRect(h,&r,b);DeleteObject(b);}
@@ -437,60 +437,66 @@ void gemMark(HDC h,int x,int y,int r,COLORREF c){
  line(h,x-r/2,y,x,y-r/2,shade(c,75),1);
 }
 void woodTexture(HDC h,int x,int y,int w,int he,COLORREF base){
+ if(w<=0||he<=0)return;
  fill(h,x,y,w,he,base);
- for(int k=0;k<he;k+=17){int yy=y+k+(k%3);line(h,x+5,yy,x+w-5,yy,shade(base,(k/17%2)?-12:10),1);if(k+5<he)fill(h,x+12+(k*7)%std::max(1,w-24),yy+3,18,1,shade(base,-18));}
- outline(h,x,y,w,he,shade(base,48),3);outline(h,x+5,y+5,w-10,he-10,shade(base,-35),1);
+ for(int k=0;k<he;k+=28){
+  int yy=y+k,span=std::max(1,w-36),gx=x+18+(k*37)%span;
+  fill(h,x+2,yy+1,w-4,2,shade(base,24));fill(h,x+2,yy+4,w-4,1,shade(base,-20));fill(h,x+2,yy+26,w-4,2,shade(base,-28));
+  fill(h,gx,yy+10,31,1,shade(base,-18));fill(h,gx+8,yy+13,22,1,shade(base,17));fill(h,gx+3,yy+18,17,1,shade(base,-12));
+  if(k%56==0){outline(h,gx+40,yy+8,12,7,shade(base,-27),1);fill(h,gx+44,yy+11,4,1,shade(base,21));}
+ }
+ for(int k=0;k<w;k+=96)fill(h,x+k+2,y+3,1,he-6,shade(base,-17));
+ outline(h,x,y,w,he,shade(base,54),4);outline(h,x+5,y+5,w-10,he-10,shade(base,-38),1);fill(h,x+7,y+7,w-14,2,shade(base,31));
 }
-
 void pixelFrame(HDC h,int x,int y,int w,int he,COLORREF outer,COLORREF light,COLORREF dark){
  fill(h,x,y,w,he,outer);fill(h,x+3,y+3,w-6,3,light);fill(h,x+3,y+3,3,he-6,light);
  fill(h,x+3,y+he-6,w-6,3,dark);fill(h,x+w-6,y+3,3,he-6,dark);
+ fill(h,x+6,y+6,w-12,1,shade(outer,23));fill(h,x+6,y+he-7,w-12,1,shade(outer,-22));
 }
 void pixelPanel(HDC h,int x,int y,int w,int he){
- pixelFrame(h,x,y,w,he,RGB(49,68,91),RGB(112,139,158),RGB(17,27,43));
- fill(h,x+5,y+5,w-10,he-10,RGB(27,43,62));
+ pixelFrame(h,x,y,w,he,RGB(103,69,43),RGB(220,181,111),RGB(37,24,17));
+ fill(h,x+5,y+5,w-10,he-10,RGB(55,43,31));fill(h,x+9,y+9,w-18,1,RGB(129,99,61));
 }
 void pixelBackdrop(HDC h,int w,int he){
- fill(h,0,0,w,he,RGB(15,25,43));
- for(int y=0;y<he;y+=32)for(int x=((y/32)&1)?16:0;x<w;x+=32){fill(h,x,y,15,2,RGB(22,37,58));fill(h,x,y,2,15,RGB(22,37,58));}
- for(int i=0;i<18;i++){int x=(i*173+61)%std::max(1,w),y=(i*97+43)%std::max(1,he);fill(h,x,y,2,2,(i%3)?RGB(38,67,83):RGB(67,103,112));}
- fill(h,0,0,w,7,RGB(34,55,77));fill(h,0,he-8,w,8,RGB(11,19,33));
- fill(h,8,8,w-16,1,RGB(57,83,105));fill(h,8,he-11,w-16,1,RGB(40,61,81));
- gemMark(h,18,18,5,RGB(91,183,163));gemMark(h,w-18,18,5,RGB(91,183,163));
+ fill(h,0,0,w,he,RGB(43,30,21));
+ for(int y=0;y<he;y+=54){
+  int plank=(y/54)%2;fill(h,0,y,w,2,RGB(25,18,14));fill(h,0,y+3,w,1,RGB(91,61,39));
+  for(int x=plank?38:12;x<w;x+=180){fill(h,x,y+8,1,38,RGB(35,24,18));fill(h,x+2,y+8,1,38,RGB(66,44,29));}
+  for(int x=plank?72:28;x<w;x+=230){fill(h,x,y+17,27,1,RGB(67,44,29));fill(h,x+8,y+20,18,1,RGB(82,55,34));}
+ }
+ fill(h,0,0,w,8,RGB(28,19,14));fill(h,0,he-9,w,9,RGB(24,17,13));fill(h,7,8,w-14,1,RGB(135,96,57));fill(h,7,he-11,w-14,1,RGB(105,72,43));
+ for(int i=0;i<8;i++){int x=(i*137+53)%std::max(1,w-12),y=(i*83+41)%std::max(1,he-14);fill(h,x,y,5,1,RGB(100,69,43));fill(h,x+2,y+2,3,1,RGB(32,22,16));}
+ gemMark(h,19,19,5,RGB(207,160,78));gemMark(h,w-19,19,5,RGB(207,160,78));
 }
 void pixelTitle(HDC h,int x,int y,const std::wstring&s,int size,COLORREF c){
  text(h,x+2,y+3,s,size,RGB(8,15,25),true);text(h,x,y,s,size,c,true);
 }
+void drawPixelSprite12(HDC h,int cx,int cy,int cell,const char* const rows[12],COLORREF edge,COLORREF body,COLORREF light,COLORREF gold){
+ const int px=std::max(1,cell/12),size=12*px,left=cx-size/2,top=cy-size/2;
+ for(int r=0;r<12;r++)for(int c=0;c<12;c++){char q=rows[r][c];if(q=='.'||q=='0')continue;COLORREF colour=q=='1'?edge:q=='2'?body:q=='3'?light:gold;fill(h,left+c*px,top+r*px,px,px,colour);}
+}
 void drawChessSprite(HDC h,int cx,int cy,int cell,int type,COLORREF co,bool dark){
- int u=std::max(2,cell/10),base=cy+cell/2+u*2;
- COLORREF edge=dark?RGB(7,13,22):RGB(35,43,51);
- fill(h,cx-u*4,base-u*2,u*8,u*3,edge);
- fill(h,cx-u*3,base-u*3,u*6,u*2,co);
- fill(h,cx-u*2,base-u*5,u*4,u*2,co);
- if(type==1){fill(h,cx-u,base-u*8,u*2,u*3,co);fill(h,cx-u*2,base-u*9,u*4,u*2,co);}
- else if(type==2){fill(h,cx-u*2,base-u*7,u*4,u*4,co);fill(h,cx-u*3,base-u*5,u*6,u*2,co);}
- else if(type==3){fill(h,cx-u*2,base-u*8,u*4,u*6,co);fill(h,cx-u*3,base-u*6,u*6,u*2,co);}
- else if(type==4){fill(h,cx-u*2,base-u*8,u*4,u*6,co);fill(h,cx-u*4,base-u*5,u*8,u*2,co);}
- else if(type==5){fill(h,cx-u*3,base-u*9,u*6,u*7,co);fill(h,cx-u*4,base-u*6,u*8,u*2,co);fill(h,cx-u,base-u*11,u*2,u*2,RGB(246,218,120));}
- else {fill(h,cx-u*2,base-u*9,u*4,u*7,co);fill(h,cx-u*3,base-u*7,u*6,u*2,co);fill(h,cx-u,base-u*11,u*2,u*2,RGB(246,218,120));}
- fill(h,cx-u*2,base-u*2,u*2,u,RGB(255,255,255));
+ static const char* pawn[12]={".....11.....","....1221....","....1221....",".....11.....","...1222221..","..122222221.","..122222221.","...1111111..","....2222....","...1222221..","..111111111.","............"};
+ static const char* rook[12]={".11.11.11...","1221221221..","1222222221..","..2222222...","..2222222...","..2222222...","..2222222...","..1222221...","..1222221...","..1222221...","..1111111...","............"};
+ static const char* knight[12]={".....111....","....12221...","...1222221..","..122222221.","..122222221.","..111222221.","....1222221.","...1222221..","..12222221..","..122222221.","..111111111.","............"};
+ static const char* bishop[12]={".....33.....","....3223....","....1221....",".....11.....","....1221....","...122221...","..12222221..","..12222221..","...122221...","....1221....","..11111111..","............"};
+ static const char* queen[12]={".1.1.1.1.1..","131313131313","122222222221","..22222222..","..22222222..","..22222222..","...222222...","...222222...","..12222221..","..12222221..","..11111111..","............"};
+ static const char* king[12]={".....44.....",".....14.....","....1241....",".....22.....","..122222221.","..122222221.","..122222221.","...222222...","...222222...","..122222221.","..111111111.","............"};
+ const char* const* sprite=pawn;if(type==2)sprite=rook;else if(type==3)sprite=knight;else if(type==4)sprite=bishop;else if(type==5)sprite=queen;else if(type==6)sprite=king;
+ COLORREF edge=dark?RGB(24,22,20):RGB(63,43,26);fill(h,cx-cell/2+5,cy+cell/2-8,cell-10,4,RGB(35,27,20));
+ drawPixelSprite12(h,cx,cy,cell,sprite,edge,co,shade(co,58),RGB(244,202,104));
 }
 void drawCheckSprite(HDC h,int cx,int cy,int cell,COLORREF co,bool king){
- int r=std::max(4,cell/2-3),y=cy+cell/2;
- circle(h,cx+1,y+2,r,RGB(10,17,27));circle(h,cx,y,r,RGB(28,35,46));
- circle(h,cx,y-2,std::max(3,r-2),co);fill(h,cx-r/2,y-r/2,std::max(2,r),2,RGB(255,255,255));
- if(king){fill(h,cx-r/2,y-2,r,3,RGB(248,218,119));fill(h,cx-r/2,y-7,3,6,RGB(248,218,119));fill(h,cx+r/2-3,y-7,3,6,RGB(248,218,119));}
+ static const char* man[12]={"............","....1111....","..11222211..",".1223333221.","122333333221","122222222221","122222222221",".1222222221.","..11222211..","...111111...","............","............"};
+ static const char* crowned[12]={"............","..1.1.1.1...","..1414141...","...122221...","..12222221..",".1223333321.","122222222221","122222222221",".122222221..","..11222211..","...111111...","............"};
+ fill(h,cx-cell/2+4,cy+cell/2-7,cell-8,4,RGB(36,27,20));
+ drawPixelSprite12(h,cx,cy-1,cell,king?crowned:man,RGB(42,30,22),co,shade(co,65),RGB(246,203,91));
 }
 
 static int animationFrame=0;
 void drawPixelPawn(HDC h,int cx,int cy,int scale,COLORREF body){
- int u=std::max(2,scale/5);
- fill(h,cx-u*3,cy+u*2,u*6,u*3,RGB(13,21,32));
- fill(h,cx-u*2,cy-u*2,u*4,u*5,body);
- fill(h,cx-u,cy-u*5,u*2,u*3,body);
- fill(h,cx-u*2,cy-u*6,u*4,u*2,RGB(250,239,208));
- fill(h,cx-u*2,cy-u,u*2,u,RGB(255,255,255));
- fill(h,cx+u,cy+u,u*2,u*2,RGB(20,28,38));
+ static const char* pawn[12]={".....11.....","....1221....","...122221...","...122221...","....1111....","..122222221.","..122222221.","..122222221.","....122221..","....1221....","..11111111..","............"};
+ drawPixelSprite12(h,cx,cy,scale,pawn,RGB(56,37,25),body,shade(body,72),RGB(250,214,123));
 }
 void drawDice(HDC h,int x,int y,int size,int value){
  fill(h,x+3,y+4,size,size,RGB(8,15,24));
@@ -506,14 +512,14 @@ void drawSparkle(HDC h,int x,int y,int phase){
  fill(h,x-1,y-1,2,2,RGB(255,250,222));
 }
 void drawPoolBall(HDC h,int x,int y,int r,int number){
- COLORREF colors[16]={RGB(244,196,66),RGB(244,196,66),RGB(62,103,190),RGB(202,72,72),RGB(105,72,145),RGB(235,126,47),RGB(55,145,105),RGB(143,48,65),RGB(25,28,34),RGB(244,196,66),RGB(62,103,190),RGB(202,72,72),RGB(105,72,145),RGB(235,126,47),RGB(55,145,105),RGB(143,48,65)};
+ static const COLORREF colors[16]={RGB(244,196,66),RGB(244,196,66),RGB(62,103,190),RGB(202,72,72),RGB(105,72,145),RGB(235,126,47),RGB(55,145,105),RGB(143,48,65),RGB(25,28,34),RGB(244,196,66),RGB(62,103,190),RGB(202,72,72),RGB(105,72,145),RGB(235,126,47),RGB(55,145,105),RGB(143,48,65)};
  COLORREF c=colors[number>=1&&number<=15?number:0];
- circle(h,x+2,y+3,r,RGB(8,16,24));circle(h,x,y,r,c);
- if(number>=9&&number<=15)fill(h,x-r+1,y-r/3,2*r-2,std::max(3,r*2/3),RGB(239,236,222));
- circle(h,x-r/3,y-r/3,std::max(2,r/4),RGB(255,255,255));
- if(r>=9){circle(h,x,y,std::max(3,r/2),RGB(244,240,223));text(h,x-4,y-6,std::to_wstring(number),9,RGB(32,39,48),true);}
+ circle(h,x+2,y+3,r+1,RGB(14,22,17));circle(h,x,y,r,shade(c,-38));circle(h,x,y-1,std::max(2,r-2),c);
+ if(number>=9&&number<=15){fill(h,x-r+2,y-r/3,2*r-4,std::max(3,r*2/3),RGB(239,235,215));fill(h,x-r+3,y-r/3,2*r-6,1,RGB(255,252,234));}
+ else fill(h,x-r/2,y+1,std::max(2,r),1,shade(c,-23));
+ circle(h,x-r/3,y-r/3,std::max(2,r/4),RGB(255,255,244));
+ if(r>=9){circle(h,x,y,std::max(3,r/2),RGB(248,245,226));circle(h,x-1,y-1,std::max(2,r/2-2),RGB(255,253,239));text(h,x-4,y-6,std::to_wstring(number),9,RGB(42,35,27),true);}
 }
-
 void miniGameIcon(HDC h,int x,int y,int kind){
  COLORREF a[]={RGB(228,89,92),RGB(86,183,132),RGB(68,145,205),RGB(224,184,91),RGB(192,205,218),RGB(239,226,184),RGB(66,71,83)};
  fill(h,x,y,58,58,RGB(17,27,43));outline(h,x,y,58,58,RGB(115,145,164),2);
@@ -1005,39 +1011,46 @@ void aiTurn(){
  InvalidateRect(hwndMain,nullptr,FALSE);
 }
 void header(HDC h,const wchar_t* title){
- pixelFrame(h,24,16,952,126,RGB(37,55,77),RGB(112,143,163),RGB(9,17,29));
- fill(h,34,26,4,105,RGB(75,190,164));pixelTitle(h,49,27,L"BOARDVERSE",17,RGB(117,231,197));
- pixelTitle(h,49,60,title,30,RGB(247,231,187));text(h,51,108,L"LOCAL PLAY  •  PASS THE DEVICE  •  OFFLINE",12,RGB(164,193,211),true);
- fill(h,650,30,290,4,RGB(71,102,125));fill(h,650,39,230,3,RGB(42,75,100));
- for(int i=0;i<5;i++)gemMark(h,670+i*52,82,7,(i%2)?RGB(77,145,147):RGB(221,180,103));
- line(h,650,101,940,101,RGB(55,82,104),1);
+ woodTexture(h,24,16,952,126,RGB(104,68,42));pixelFrame(h,35,27,930,104,RGB(75,51,32),RGB(190,145,85),RGB(37,24,17));
+ fill(h,42,34,4,90,RGB(183,132,67));pixelTitle(h,58,37,L"BOARDVERSE",16,RGB(247,221,161));pixelTitle(h,58,65,title,29,RGB(255,241,202));
+ text(h,60,108,L"THE CLASSIC GAME ROOM  •  LOCAL PLAY  •  OFFLINE",11,RGB(218,197,157),true);
+ for(int side=0;side<2;side++){int x=side?942:60;fill(h,x,42,3,3,RGB(232,194,119));fill(h,x+3,45,3,3,RGB(232,194,119));fill(h,x,48,3,3,RGB(178,123,58));}
+ fill(h,650,50,270,2,RGB(145,104,58));fill(h,650,54,212,1,RGB(207,166,94));
+ for(int i=0;i<5;i++){fill(h,665+i*48,80,13,3,(i&1)?RGB(185,128,65):RGB(224,183,104));fill(h,670+i*48,76,3,11,RGB(97,63,37));}
 }
 void drawMenu(HDC h){
- header(h,L"Choose your game");
- pixelTitle(h,38,164,L"Seven classics. One little game room.",18,RGB(195,218,225));
- pixelPanel(h,650,153,320,42);pixelTitle(h,666,163,playerCount==1?L"PLAYERS: 1 + AI":L"PLAYERS: "+std::to_wstring(playerCount),15,RGB(117,231,197));
+ header(h,L"Choose your game");pixelTitle(h,38,164,L"Seven classics. One little game room.",18,RGB(246,220,167));
+ pixelPanel(h,650,153,320,42);pixelTitle(h,666,163,playerCount==1?L"PLAYERS: 1 + AI":L"PLAYERS: "+std::to_wstring(playerCount),15,RGB(246,210,133));
  for(int i=0;i<7;i++){
-  int col=i%3,row=i/3,x=36+col*310,y=215+row*145;
-  pixelFrame(h,x,y,282,116,RGB(39,57,77),RGB(111,142,161),RGB(10,18,30));
-  fill(h,x+5,y+5,272,106,RGB(24,39,58));fill(h,x+7,y+7,4,102,((i%3)==0)?RGB(224,117,103):((i%3)==1)?RGB(104,193,150):RGB(102,157,211));
-  miniGameIcon(h,x+13,y+28,i);gemMark(h,x+263,y+91,5,(i%2)?RGB(111,190,170):RGB(226,184,108));
-  pixelTitle(h,x+84,y+20,std::to_wstring(i+1)+L" / 07",12,RGB(117,231,197));
-  pixelTitle(h,x+84,y+43,gameNames[i],21,RGB(247,231,187));
-  text(h,x+84,y+79,L"PRESS TO PLAY  >",11,RGB(163,191,207),true);
-  if(((animationFrame/2+i)%5)==0)drawSparkle(h,x+258,y+17,(animationFrame/2+i));
-  fill(h,x+84,y+101,174,2,RGB(64,91,115));
+  int col=i%3,row=i/3,x=36+col*310,y=215+row*145;woodTexture(h,x,y,282,116,RGB(112,73,43));
+  pixelFrame(h,x+4,y+4,274,108,RGB(66,46,30),RGB(202,158,93),RGB(36,24,16));
+  fill(h,x+9,y+9,264,98,RGB(56,45,32));fill(h,x+11,y+11,4,94,(i%3)==0?RGB(174,89,65):((i%3)==1?RGB(94,139,82):RGB(76,112,145)));
+  miniGameIcon(h,x+18,y+28,i);fill(h,x+91,y+19,168,1,RGB(147,106,61));
+  text(h,x+94,y+23,std::to_wstring(i+1)+L" / 07",11,RGB(214,177,112),true);pixelTitle(h,x+94,y+45,gameNames[i],20,RGB(250,236,202));
+  text(h,x+94,y+77,L"ENTER GAME  >",11,RGB(209,188,147),true);fill(h,x+94,y+100,154,2,RGB(105,78,49));
+  if(((animationFrame/4+i)%7)==0)drawSparkle(h,x+260,y+17,(animationFrame/4+i));
  }
- pixelFrame(h,35,665,930,28,RGB(35,52,72),RGB(92,119,139),RGB(13,22,36));
- text(h,48,672,L"BOARDVERSE  •  ORIGINAL CHIPTUNE  •  M: MUSIC ON/OFF",12,RGB(166,194,208),true);
+ woodTexture(h,35,665,930,28,RGB(90,59,37));text(h,49,672,L"BOARDVERSE  •  ORIGINAL MUSIC  •  M: MUSIC ON/OFF",11,RGB(235,211,166),true);
 }
 void drawGame(HDC h){
  const wchar_t* title=gameNames[(int)game-1];header(h,title);
  text(h,36,164,playerCount==1?L"1 PLAYER VS COMPUTER  •  ESC: game room":std::to_wstring(playerCount)+L" PLAYERS  •  Pass the device  •  ESC: game room",14,muted);
  if(game==SNAKES){
   int x0=285,y0=210,cols=40,rows=25,sz=16;
-  for(int r=0;r<rows;r++)for(int c=0;c<cols;c++){int n=(r%2==0)?(r*cols+c+1):(r*cols+cols-c);int x=x0+c*sz,y=y0+(rows-1-r)*sz;fill(h,x,y,sz,sz,((r+c)&1)?RGB(42,112,99):RGB(47,68,92));outline(h,x,y,sz,sz,bg,1);if(n%20==0)text(h,x+1,y+3,std::to_wstring(n),7,ink);}
+  woodTexture(h,x0-7,y0-7,cols*sz+14,rows*sz+14,RGB(112,75,44));fill(h,x0,y0,cols*sz,rows*sz,RGB(221,201,157));
+  for(int r=0;r<rows;r++)for(int c=0;c<cols;c++){int n=(r%2==0)?(r*cols+c+1):(r*cols+cols-c),x=x0+c*sz,y=y0+(rows-1-r)*sz;COLORREF tile=((r+c)&1)?RGB(157,178,119):RGB(192,202,150);
+   fill(h,x,y,sz,sz,tile);fill(h,x+1,y+1,sz-2,1,shade(tile,22));fill(h,x+1,y+sz-2,sz-2,1,shade(tile,-27));fill(h,x+1,y+1,1,sz-2,shade(tile,13));outline(h,x,y,sz,sz,RGB(91,94,62),1);
+   if(n%20==0)text(h,x+1,y+3,std::to_wstring(n),7,RGB(57,55,37),true);
+  }
   auto cell=[&](int n){int row=(n-1)/cols,col=(row%2==0)?(n-1)%cols:cols-1-(n-1)%cols;return POINT{x0+col*sz+sz/2,y0+(rows-1-row)*sz+sz/2};};
-  for(int i=0;i<14;i++){POINT a=cell(snakeJumps[i][0]),b=cell(snakeJumps[i][1]);bool ladder=snakeJumps[i][1]>snakeJumps[i][0];COLORREF cc=ladder?RGB(239,190,91):RGB(226,105,112);line(h,a.x,a.y,b.x,b.y,cc,ladder?5:8);if(ladder){for(int k=1;k<5;k++){int xx=a.x+(b.x-a.x)*k/5,yy=a.y+(b.y-a.y)*k/5;line(h,xx-5,yy,xx+5,yy,RGB(255,230,164),2);}}}
+  for(int i=0;i<14;i++){POINT a=cell(snakeJumps[i][0]),b=cell(snakeJumps[i][1]);bool ladder=snakeJumps[i][1]>snakeJumps[i][0];
+   if(ladder){line(h,a.x-3,a.y,b.x-3,b.y,RGB(92,57,29),4);line(h,a.x+3,a.y,b.x+3,b.y,RGB(92,57,29),4);line(h,a.x-2,a.y,b.x-2,b.y,RGB(210,157,83),2);line(h,a.x+4,a.y,b.x+4,b.y,RGB(210,157,83),2);
+    for(int k=1;k<5;k++){int xx=a.x+(b.x-a.x)*k/5,yy=a.y+(b.y-a.y)*k/5;line(h,xx-5,yy,xx+5,yy,RGB(111,69,35),3);line(h,xx-4,yy-1,xx+4,yy-1,RGB(232,187,114),1);}
+   }else{line(h,a.x,a.y,b.x,b.y,RGB(65,103,54),10);line(h,a.x,a.y,b.x,b.y,RGB(109,145,70),6);
+    for(int k=1;k<8;k++){int xx=a.x+(b.x-a.x)*k/8,yy=a.y+(b.y-a.y)*k/8;fill(h,xx-2,yy-1,4,2,(k&1)?RGB(65,88,43):RGB(153,171,94));}
+    circle(h,a.x,a.y,6,RGB(70,108,50));circle(h,a.x-2,a.y-2,2,RGB(245,226,168));circle(h,a.x+2,a.y-2,2,RGB(245,226,168));fill(h,a.x-1,a.y+1,2,2,RGB(40,47,29));
+   }
+  }
   for(int p=0;p<snakePlayerTotal();p++)if(snakePosition[p]>0){POINT q=cell(snakePosition[p]);circle(h,q.x+(p%2?9:-9),q.y+(p>=2?8:-8),10,playerColors[p]);}
   pixelPanel(h,34,218,220,290);text(h,50,237,L"Roll dice",17,accent,true);drawDice(h,50,270,60,dice);
   text(h,50,350,L"Turn: Player "+std::to_wstring(turn+1),16,ink,true);text(h,50,382,L"Click / tap dice",14,muted);text(h,50,416,L"Moves: "+std::to_wstring(moves),14,muted);
@@ -1046,7 +1059,7 @@ void drawGame(HDC h){
  }else if(game==LUDO){
   int ox=300,oy=190,cs=29;
   // Four coloured home yards and a cross-shaped finish area.
-  fill(h,ox,oy,15*cs,15*cs,RGB(231,225,202));
+  woodTexture(h,ox-12,oy-12,15*cs+24,15*cs+24,RGB(143,93,54));fill(h,ox,oy,15*cs,15*cs,RGB(231,225,202));
   fill(h,ox+cs,oy+cs,5*cs,5*cs,ludoColors[0]);
   fill(h,ox+9*cs,oy+cs,5*cs,5*cs,ludoColors[1]);
   fill(h,ox+cs,oy+9*cs,5*cs,5*cs,ludoColors[2]);
@@ -1080,7 +1093,7 @@ void drawGame(HDC h){
    else{r=7;c=7;}
    int px=ox+c*cs+cs/2,py=oy+r*cs+cs/2;
    int stack=0;for(int q=0;q<k;q++)if(ludoProgress[p][q]==pr&&pr>=0)stack++;
-   circle(h,px+2,py+3,cs/2-2,RGB(24,31,41));circle(h,px,py,cs/2-3,ludoColors[p]);circle(h,px-3,py-4,4,RGB(255,255,255));
+   drawPixelPawn(h,px,py,cs-2,ludoColors[p]);
    if(pr==58){pixelTitle(h,px-5,py-8,L"★",13,RGB(255,245,193));}
    if(selected==p*4+k){outline(h,px-cs/2+1,py-cs/2+1,cs-2,cs-2,RGB(255,246,155),3);}
   }
@@ -1094,12 +1107,12 @@ void drawGame(HDC h){
   if(ludoWinner>=0)pixelTitle(h,50,535,L"PLAYER "+std::to_wstring(ludoWinner+1)+L" WINS!",18,RGB(255,218,120));
  }else if(game==CHECKERS||game==CHESS){
   int n=boardSize,cs=cellSize,x=boardX,y=boardY;
+  woodTexture(h,x-8,y-8,n*cs+16,n*cs+16,RGB(119,80,47));
   for(int r=0;r<n;r++)for(int c=0;c<n;c++){
    if(!activeCell(r,c))continue;
    int sx=x+c*cs,sy=y+r*cs;
-   COLORREF sq=((r+c)&1)?RGB(75,103,125):RGB(202,190,157);
-   fill(h,sx,sy,cs,cs,sq);
-   if(cs>25){fill(h,sx+2,sy+2,cs-4,2,((r+c)&1)?RGB(99,130,148):RGB(225,214,183));}
+   COLORREF sq=((r+c)&1)?RGB(102,126,83):RGB(224,207,169);fill(h,sx,sy,cs,cs,sq);
+   if(cs>25){fill(h,sx+2,sy+2,cs-4,2,shade(sq,27));fill(h,sx+2,sy+cs-4,cs-4,2,shade(sq,-23));fill(h,sx+2,sy+2,2,cs-4,shade(sq,12));fill(h,sx+cs-4,sy+2,2,cs-4,shade(sq,-18));if((r+c)%3==0)fill(h,sx+7,sy+cs-9,cs/3,1,shade(sq,-10));}
    outline(h,sx,sy,cs,cs,RGB(37,52,68),1);
    if(selected==r*n+c){fill(h,sx+2,sy+2,cs-4,cs-4,RGB(222,184,77));outline(h,sx+1,sy+1,cs-2,cs-2,RGB(255,238,156),2);}
    int v=board[r][c];if(v){
@@ -1132,8 +1145,7 @@ void drawGame(HDC h){
  }else{
   if(game==CARROM){
    int x=carromBoardX,y=carromBoardY,w=carromBoardSize;
-   fill(h,x,y,w,w,RGB(191,139,82));outline(h,x,y,w,w,RGB(231,207,159),12);
-   fill(h,x+16,y+16,w-32,w-32,RGB(226,190,135));outline(h,x+27,y+27,w-54,w-54,RGB(104,67,43),2);
+   woodTexture(h,x,y,w,w,RGB(165,111,65));fill(h,x+16,y+16,w-32,w-32,RGB(226,194,145));outline(h,x+27,y+27,w-54,w-54,RGB(110,72,42),3);for(int grain=0;grain<8;grain++){int gy=y+38+grain*58;line(h,x+29,gy,x+w-29,gy,RGB(214,177,126),1);}
    for(int p=0;p<4;p++){int cx=p==0?x+45:p==1?x+w-45:x+w/2,cy=p==2?y+45:p==3?y+w-45:y+w/2;
     if(p<2){cy=p==0?y+45:y+w-45;cx=x+w/2;}else{cx=p==2?x+45:x+w-45;cy=y+w/2;}
     circle(h,cx,cy,26,RGB(120,74,42));circle(h,cx,cy,19,RGB(20,22,25));
@@ -1145,7 +1157,7 @@ void drawGame(HDC h){
    }
    for(int i=0;i<19;i++)if(!carromPocketed[i]){
     COLORREF co=i==18?RGB(194,45,54):(i<9?RGB(241,231,208):RGB(39,43,51));
-    circle(h,carromCoins[i].x+2,carromCoins[i].y+3,10,RGB(81,54,34));circle(h,carromCoins[i].x,carromCoins[i].y,9,co);circle(h,carromCoins[i].x-3,carromCoins[i].y-3,3,RGB(255,255,255));
+    circle(h,carromCoins[i].x+2,carromCoins[i].y+3,10,RGB(81,54,34));circle(h,carromCoins[i].x,carromCoins[i].y,9,shade(co,-36));circle(h,carromCoins[i].x,carromCoins[i].y-1,8,co);circle(h,carromCoins[i].x,carromCoins[i].y,4,shade(co,24));circle(h,carromCoins[i].x-3,carromCoins[i].y-3,2,RGB(255,255,255));
    }
    if(carromStriker.x>0){circle(h,carromStriker.x+2,carromStriker.y+3,15,RGB(76,50,31));circle(h,carromStriker.x,carromStriker.y,13,RGB(236,191,91));circle(h,carromStriker.x,carromStriker.y,7,RGB(245,229,190));}
    if(dragging){line(h,dragStart.x,dragStart.y,dragNow.x,dragNow.y,RGB(255,247,188),3);circle(h,dragNow.x,dragNow.y,5,ink);}
@@ -1159,13 +1171,12 @@ void drawGame(HDC h){
    if(carromWinner>=0)pixelTitle(h,36,555,L"TEAM "+std::to_wstring(carromWinner+1)+L" WINS!",18,RGB(255,218,120));
   }else if(game==DISCPOOL){
    int x=discX,y=discY,w=discW,hh=discH;
-   fill(h,x-13,y-13,w+26,hh+26,RGB(79,48,39));outline(h,x-13,y-13,w+26,hh+26,RGB(225,190,133),6);
-   fill(h,x,y,w,hh,RGB(31,105,116));outline(h,x,y,w,hh,RGB(202,169,112),8);
+   woodTexture(h,x-15,y-15,w+30,hh+30,RGB(133,85,52));fill(h,x,y,w,hh,RGB(43,116,92));for(int strip=0;strip<9;strip++)fill(h,x+12,y+17+strip*37,w-24,1,(strip&1)?RGB(52,126,101):RGB(39,106,83));outline(h,x,y,w,hh,RGB(211,172,105),8);
    const int px[4]={x+17,x+w-17,x+17,x+w-17},py[4]={y+17,y+17,y+hh-17,y+hh-17};
    for(int i=0;i<4;i++){circle(h,px[i],py[i],22,RGB(5,10,16));circle(h,px[i],py[i],16,RGB(0,0,0));}
    line(h,x+40,y+hh/2,x+w-40,y+hh/2,RGB(87,156,157),1);
    for(int p=0;p<4;p++){int cx=p<2?x+w/2:(p==2?x+40:x+w-40);int cy=p==0?y+38:p==1?y+hh-38:y+hh/2;circle(h,cx,cy,20,RGB(223,201,156));circle(h,cx,cy,2,RGB(115,78,51));}
-   for(int i=1;i<=discObjectCount();i++)if(!discPocketed[i]){COLORREF co=playerColors[(i-1)/3];circle(h,discBalls[i].x+3,discBalls[i].y+4,discR,RGB(8,17,23));circle(h,discBalls[i].x,discBalls[i].y,discR,co);circle(h,discBalls[i].x-4,discBalls[i].y-4,4,RGB(255,255,255));circle(h,discBalls[i].x,discBalls[i].y,4,RGB(239,230,207));}
+   for(int i=1;i<=discObjectCount();i++)if(!discPocketed[i]){COLORREF co=playerColors[(i-1)/3];circle(h,discBalls[i].x+3,discBalls[i].y+4,discR+1,RGB(24,28,22));circle(h,discBalls[i].x,discBalls[i].y,discR,shade(co,-48));circle(h,discBalls[i].x,discBalls[i].y-1,discR-3,co);circle(h,discBalls[i].x-4,discBalls[i].y-4,4,shade(co,80));circle(h,discBalls[i].x,discBalls[i].y,5,RGB(239,225,190));circle(h,discBalls[i].x,discBalls[i].y,2,shade(co,-25));}
    if(!discPocketed[0]){circle(h,discBalls[0].x+3,discBalls[0].y+4,discR+2,RGB(8,17,23));circle(h,discBalls[0].x,discBalls[0].y,discR+1,RGB(246,238,214));circle(h,discBalls[0].x-4,discBalls[0].y-4,4,RGB(255,255,255));}
    if(dragging){line(h,discBalls[0].x,discBalls[0].y,dragNow.x,dragNow.y,RGB(255,240,170),3);circle(h,dragNow.x,dragNow.y,5,ink);}
    text(h,36,245,L"Player "+std::to_wstring(turn+1),18,accent,true);
@@ -1176,12 +1187,11 @@ void drawGame(HDC h){
    if(discWinner>=0)pixelTitle(h,36,565,L"PLAYER "+std::to_wstring(discWinner+1)+L" WINS!",18,RGB(255,218,120));
   }else{
    int x=poolX,y=poolY,w=poolW,hh=poolH;
-   fill(h,x-12,y-12,w+24,hh+24,RGB(101,61,39));outline(h,x-12,y-12,w+24,hh+24,RGB(225,191,128),5);
-   fill(h,x,y,w,hh,RGB(24,112,78));outline(h,x,y,w,hh,RGB(196,157,99),9);
+   woodTexture(h,x-14,y-14,w+28,hh+28,RGB(135,85,49));fill(h,x,y,w,hh,RGB(37,104,61));for(int strip=0;strip<10;strip++)fill(h,x+12,y+15+strip*29,w-24,1,(strip&1)?RGB(40,109,65):RGB(34,96,57));outline(h,x,y,w,hh,RGB(211,169,101),8);
    line(h,x+24,y+hh/2,x+w-24,y+hh/2,RGB(57,145,103),1);
    const int px[6]={x+17,x+w/2,x+w-17,x+17,x+w/2,x+w-17};
    const int py[6]={y+17,y+13,y+17,y+hh-17,y+hh-13,y+hh-17};
-   for(int i=0;i<6;i++){circle(h,px[i],py[i],17,RGB(8,12,14));circle(h,px[i],py[i],12,RGB(3,7,9));}
+   for(int i=0;i<6;i++){circle(h,px[i],py[i],18,RGB(64,42,25));circle(h,px[i],py[i],15,RGB(12,15,12));circle(h,px[i],py[i],11,RGB(3,5,4));}
    line(h,x+105,y+28,x+105,y+hh-28,RGB(223,208,166),1);
    circle(h,x+105,y+hh/2,3,RGB(223,208,166));
    for(int i=1;i<=poolObjectCount();i++)if(!poolPocketed[i])drawPoolBall(h,poolBalls[i].x,poolBalls[i].y,10,i);

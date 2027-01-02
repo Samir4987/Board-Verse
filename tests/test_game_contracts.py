@@ -149,5 +149,18 @@ class BoardVerseContracts(unittest.TestCase):
         self.assertLess(paint_code.index("pixelBackdrop(backBufferDC"), paint_code.index("BitBlt("))
         self.assertIn("pixelBackdrop(target", paint_code)
 
+    def test_classic_pixel_art_and_material_rendering_are_registered(self):
+        for marker in ("drawPixelSprite12", "static const char* pawn[12]",
+                       "THE CLASSIC GAME ROOM", "RGB(37,104,61)",
+                       "RGB(43,116,92)", "woodTexture(h,x-8,y-8,n*cs+16"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, SOURCE)
+
+    def test_chess_checkers_and_ludo_use_custom_pixel_sprites(self):
+        self.assertIn("drawPixelSprite12(h,cx,cy,cell,sprite", SOURCE)
+        self.assertIn("drawPixelPawn(HDC", SOURCE)
+        self.assertIn("drawCheckSprite(HDC", SOURCE)
+        self.assertIn("drawPixelPawn(h,px,py,cs-2,ludoColors[p]);", SOURCE)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
