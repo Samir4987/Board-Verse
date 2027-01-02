@@ -26,6 +26,7 @@ static POINT poolBalls[17]{};
 static int ballCount=0;
 static bool dragging=false;
 static bool aiEnabled=true;
+static double poolPX[17]={},poolPY[17]={};
 static double poolVX[17]={},poolVY[17]={};
 static bool poolPocketed[17]={},poolShotPocketed[17]={};
 static int poolGroup[4]={0,0,0,0},poolWinner=-1,poolFirstHit=-1;
@@ -419,9 +420,9 @@ static void poolReset(){
  const int objectCount=poolObjectCount();poolMoving=false;poolWinner=-1;poolFirstHit=-1;poolCueScratch=false;poolFoul=false;
  for(int p=0;p<4;p++)poolGroup[p]=0;
  for(int i=0;i<17;i++){poolVX[i]=poolVY[i]=0;poolPocketed[i]=(i>objectCount);poolShotPocketed[i]=false;}
- poolBalls[0]={poolX+105,poolY+poolH/2};
- if(playerCount==4){int n=1;for(int row=0;row<4;row++)for(int col=0;col<4;col++){int i=n++;poolBalls[i]={poolX+350+col*17,poolY+poolH/2-26+row*17};}}
- else{const int rack[15]={1,9,2,10,8,3,11,4,12,5,13,6,14,7,15};int k=0;for(int row=0;row<5;row++)for(int col=0;col<=row;col++){int i=rack[k++];poolBalls[i]={poolX+365+row*17,poolY+poolH/2+(col*2-row)*10};}}
+ poolBalls[0]={poolX+105,poolY+poolH/2};poolPX[0]=poolBalls[0].x;poolPY[0]=poolBalls[0].y;
+ if(playerCount==4){int n=1;for(int row=0;row<4;row++)for(int col=0;col<4;col++){int i=n++;poolBalls[i]={poolX+345+col*21,poolY+poolH/2-31+row*21};poolPX[i]=poolBalls[i].x;poolPY[i]=poolBalls[i].y;}}
+ else{const int rack[15]={1,9,2,10,8,3,11,4,12,5,13,6,14,7,15};int k=0;for(int row=0;row<5;row++)for(int col=0;col<=row;col++){int i=rack[k++];poolBalls[i]={poolX+365+row*21,poolY+poolH/2+(col*2-row)*11};poolPX[i]=poolBalls[i].x;poolPY[i]=poolBalls[i].y;}}
 }
 static bool poolPocketAt(double x,double y){
  const double px[6]={poolX+17.0,poolX+poolW/2.0,poolX+poolW-17.0,poolX+17.0,poolX+poolW/2.0,poolX+poolW-17.0};
@@ -473,7 +474,7 @@ static void poolStep(){
  bool moving=false;
  const double left=poolX+27,right=poolX+poolW-27,top=poolY+27,bottom=poolY+poolH-27;
  for(int i=0;i<=poolObjectCount();i++)if(!poolPocketed[i]){
-  poolBalls[i].x+=(LONG)poolVX[i];poolBalls[i].y+=(LONG)poolVY[i];
+  poolPX[i]+=poolVX[i];poolPY[i]+=poolVY[i];poolBalls[i]={(LONG)lround(poolPX[i]),(LONG)lround(poolPY[i])};
   if(poolPocketAt(poolBalls[i].x,poolBalls[i].y)){
    poolPocketed[i]=true;poolShotPocketed[i]=true;poolVX[i]=poolVY[i]=0;
    if(i==0){poolCueScratch=true;poolFoul=true;}
@@ -498,8 +499,7 @@ static void poolStep(){
     poolVX[i]-=rel*nx;poolVY[i]-=rel*ny;poolVX[j]+=rel*nx;poolVY[j]+=rel*ny;
    }
    double push=(poolR*2-d)/2.0;
-   poolBalls[i].x-=(LONG)(nx*push);poolBalls[i].y-=(LONG)(ny*push);
-   poolBalls[j].x+=(LONG)(nx*push);poolBalls[j].y+=(LONG)(ny*push);
+   poolPX[i]-=nx*push;poolPY[i]-=ny*push;poolPX[j]+=nx*push;poolPY[j]+=ny*push;poolBalls[i]={(LONG)lround(poolPX[i]),(LONG)lround(poolPY[i])};poolBalls[j]={(LONG)lround(poolPX[j]),(LONG)lround(poolPY[j])};
   }
  }
  if(!moving){
