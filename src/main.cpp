@@ -902,7 +902,8 @@ void drawGame(HDC h){
   // Goal centre.
   POINT tri[4]={{ox+7*cs,oy+7*cs},{ox+7*cs,oy+8*cs},{ox+8*cs,oy+7*cs},{ox+7*cs,oy+7*cs}};
   fill(h,ox+7*cs,oy+7*cs,cs,cs,RGB(72,83,94));outline(h,ox+7*cs,oy+7*cs,cs,cs,RGB(248,244,226),2);
-  for(int p=0;p<playerCount;p++)for(int k=0;k<4;k++){
+  // Render every active Ludo seat, including the computer seat in 1-player mode.
+  for(int p=0;p<ludoPlayerTotal();p++)for(int k=0;k<4;k++){
    int pr=ludoProgress[p][k],r,c;
    if(pr<0){int bx=(p==1||p==2?10:2),by=(p>=2?10:2);c=bx+(k%2)*2;r=by+(k/2)*2;}
    else if(pr<52){int idx=(ludoStart[p]+pr)%52;r=ludoPath[idx][0];c=ludoPath[idx][1];}
