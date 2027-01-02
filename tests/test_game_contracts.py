@@ -52,8 +52,9 @@ class BoardVerseContracts(unittest.TestCase):
         self.assertIn("for(int p=0;p<ludoPlayerTotal();p++)", SOURCE)
 
     def test_snake_and_ladder_requires_exact_finish(self):
-        self.assertIn("if(next<=100)", SOURCE)
-        self.assertIn("snakePosition[turn]==100", SOURCE)
+        self.assertIn("if(next<=1000)", SOURCE)
+        self.assertIn("snakePosition[turn]==1000", SOURCE)
+        self.assertIn("int x0=285,y0=210,cols=40,rows=25,sz=16", SOURCE)
 
     def test_pool_and_carrom_have_independent_storage(self):
         self.assertIn("static POINT carromCoins[19]", SOURCE)
@@ -76,6 +77,20 @@ class BoardVerseContracts(unittest.TestCase):
         self.assertIn("applyChessMove", SOURCE)
         self.assertIn("applyCheckMove", SOURCE)
 
+    def test_disc_pool_uses_only_active_player_discs(self):
+        self.assertIn("static int discObjectCount(){return discPlayerTotal()*3;}", SOURCE)
+        self.assertIn("i<=discObjectCount()", SOURCE)
+        self.assertIn("discPocketed[i]=(i>discObjectCount())", SOURCE)
+
+    def test_disc_pool_player_start_positions_are_separated(self):
+        self.assertIn("if(p==0)discBalls[i]", SOURCE)
+        self.assertIn("else if(p==1)discBalls[i]", SOURCE)
+        self.assertIn("else if(p==2)discBalls[i]", SOURCE)
+        self.assertIn("else discBalls[i]", SOURCE)
+
+    def test_carrom_requires_queen_cover_to_win(self):
+        self.assertIn("carromQueenState==2&&carromLastTeam==winningTeam", SOURCE)
+        self.assertIn("static int carromCoinTeam(int i)", SOURCE)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
